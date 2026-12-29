@@ -1,0 +1,7 @@
+node_modules/
+public/
+painted-postcards.html
+samples/
+.vercel
+.env*
+.DS_Store
