@@ -6,7 +6,7 @@ Everything runs in the browser with WebGL2. Photos are never uploaded.
 
 ## Use
 
-A short welcome opens on every visit. Pick a calendar type, choose a month, drop in a photo, and adjust the paper, brush, edge and sky. Click any part of a painting to repaint it, rub it out, or restyle it. Undo works for each picture separately. Paper and text can be any colour; text set to Auto picks one that stays readable.
+A short welcome opens on every visit. Pick a calendar type, choose a month, drop in a photo, and adjust the paper, brush, edge and sky. Click any part of a painting to repaint it, rub it out, or restyle it. Undo works for each picture separately. Paper and text can be any colour, and clicking the month, year, weekday names, dates or weekends on the calendar colours just that part; text set to Auto picks one that stays readable.
 
 - **Calendars** come in three types: a wall page, a full picture with the dates on it, or small desk cards. Each month holds its own photo.
 
