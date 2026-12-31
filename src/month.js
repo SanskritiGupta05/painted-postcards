@@ -3,31 +3,36 @@
   const FACE = 'Grandstander, "Chalkboard SE", "Avenir Next", "Segoe UI", sans-serif';
   const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)), lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), contrast = (a, b) => { const p = lum(a) + 0.05, q = lum(b) + 0.05; return p > q ? p / q : q / p; };
+  // lettering that reads on any paper: navy, then near black on middling colours, then white on dark ones
+  const inkOn = (paper) => ['#1f2647', '#0d1120'].find((c) => contrast(hex(c), paper) >= 4.5) || '#ffffff', softOn = (paper) => (contrast(hex('#6b6b6b'), paper) >= 3.8 ? '#6b6b6b' : inkOn(paper));
+  // darkens a colour, or lightens it on dark paper, until it reads clearly
+  function fit(c, paper, min = 4.6) { const up = inkOn(paper) === '#ffffff'; for (let i = 0; i < 40 && contrast(c, paper) < min; i++) c = c.map((v) => (up ? v + (1 - v) * 0.08 : v * 0.95)); return `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`; }
   // the weeks of a month as rows of seven, 0 where the square is empty. month is 0 to 11, start is 0 for Sunday or 1 for Monday
   function weeks(year, month, start) { const gap = (new Date(year, month, 1).getDay() - start + 7) % 7, n = new Date(year, month + 1, 0).getDate(), out = []; for (let i = 0; i < gap + n; i++) { if (i % 7 === 0) out.push([0, 0, 0, 0, 0, 0, 0]); if (i >= gap) out[out.length - 1][i % 7] = i - gap + 1; } return out; }
-  // the liveliest colour in a painting, darkened until it reads clearly on the paper
+  // the liveliest colour in a painting, adjusted until it reads clearly on the paper
   function accent(plan, paper = [0.945, 0.918, 0.859]) {
     const s = plan.strokes, bins = {}; let all = 0;
     for (let i = 0; i < plan.count; i += 3) { const o = i * 12, r = s[o + 8], g = s[o + 9], b = s[o + 10], hi = Math.max(r, g, b), c = hi - Math.min(r, g, b), a = s[o + 6] * Math.hypot(s[o + 2] - s[o], s[o + 3] - s[o + 1]); all += a; if (c < 0.2) continue; const h = Math.floor(((hi === r ? (g - b) / c + 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4) % 6) * 3), k = bins[h] || (bins[h] = [0, 0, 0, 0, 0]); q = a * c * c * c; k[0] += r * q; k[1] += g * q; k[2] += b * q; k[3] += q; k[4] += a; }
     let best = null, top = 0; for (const h in bins) { const k = bins[h], m = [k[0] / k[3], k[1] / k[3], k[2] / k[3]], c = Math.max(...m) - Math.min(...m), v = c * c * Math.pow(k[4] / all, 0.3) * (h < 1 || h > 16 ? 2.5 : 1); if (k[4] / all > 0.004 && v > top) { top = v; best = m; } }
-    let c = best || [0.72, 0.3, 0.24]; { const m = (c[0] + c[1] + c[2]) / 3; c = c.map((v) => Math.min(1, Math.max(0, m + (v - m) * 1.35))); } for (let i = 0; i < 40 && (lum(paper) + 0.05) / (lum(c) + 0.05) < 4.6; i++) c = c.map((v) => v * 0.95); return `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`;
+    let c = best || [0.72, 0.3, 0.24]; { const m = (c[0] + c[1] + c[2]) / 3; c = c.map((v) => Math.min(1, Math.max(0, m + (v - m) * 1.35))); } return fit(c, paper);
   }
-  function draw(x, X, Y, w, h, { year, month, start = 1, color = '#a4452f', ink = '#2a3052' }) {
+  function draw(x, X, Y, w, h, { year, month, start = 1, color = '#a4452f', ink = '#2a3052', week = color }) {
     const m = Math.min(w, h) * 0.085, W = w - 2 * m, H = h - 2 * m, rows = weeks(year, month, start), cw = W / 7, col = (i) => X + m + cw * (i + 0.5), weekend = (i) => (i + start) % 7 === 0 || (i + start) % 7 === 6;
     const font = (px, wt) => { x.font = `${wt} ${px}px ${FACE}`; }; x.save(); x.textBaseline = 'alphabetic';
     let big = Math.min(W * 0.17, H * 0.17); font(big, 700); const yr = 0.5, wide = x.measureText(NAMES[month] + ' ').width + x.measureText(String(year)).width * yr; if (wide > W * 0.94) { big *= W * 0.94 / wide; font(big, 700); }
     const left = X + m + cw * 0.16, small = Math.min(cw * 0.36, H * 0.055), upper = big * 1.22 + small * 1.7, rh = Math.min((H - upper) / rows.length, cw * 1.15), base = Y + m + (H - upper - rh * rows.length) / 2 + big * 0.8; x.textAlign = 'left'; x.fillStyle = color; x.fillText(NAMES[month], left, base); x.textAlign = 'right'; x.fillStyle = ink; font(big * yr, 500); x.fillText(String(year), X + w - m - cw * 0.16, base);
     const head = base + big * 0.42 + small, top = head + small * 0.7, num = Math.min(cw * 0.5, rh * 0.62); x.textAlign = 'center'; font(small, 500);
-    for (let i = 0; i < 7; i++) { x.fillStyle = weekend(i) ? color : ink; x.fillText(DAYS[(i + start) % 7], col(i), head); }
-    font(num, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; x.fillStyle = weekend(i) ? color : ink; x.fillText(d, col(i), top + rh * (k + 0.5) + num * 0.36); })); x.restore();
+    for (let i = 0; i < 7; i++) { x.fillStyle = weekend(i) ? week : ink; x.fillText(DAYS[(i + start) % 7], col(i), head); }
+    font(num, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; x.fillStyle = weekend(i) ? week : ink; x.fillText(d, col(i), top + rh * (k + 0.5) + num * 0.36); })); x.restore();
   }
   const weekendAt = (i, start) => (i + start) % 7 === 0 || (i + start) % 7 === 6, face = (x, px, wt) => { x.font = `${wt} ${px}px ${FACE}`; };
   // a small desk card: dates on top, a big month number in the corner
-  function desk(x, X, Y, w, h, { year, month, start = 1, color = '#a4452f', ink = '#2a3052' }) {
+  function desk(x, X, Y, w, h, { year, month, start = 1, color = '#a4452f', ink = '#2a3052', soft = '#6b6b6b', week = color }) {
     const u = Math.min(w / 286, h / 356), cw = (w - 40 * u) / 7, rows = weeks(year, month, start), top = Y + 52 * u, rh = Math.min(33 * u, (h - 52 * u - 92 * u) / rows.length), col = (i) => X + 20 * u + cw * (i + 0.5);
-    x.save(); x.textBaseline = 'alphabetic'; x.textAlign = 'center'; face(x, 11 * u, 500); for (let i = 0; i < 7; i++) { x.fillStyle = weekendAt(i, start) ? color : '#6b6b6b'; x.fillText(DAYS[(i + start) % 7], col(i), Y + 42 * u); }
-    face(x, 15 * u, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; x.fillStyle = weekendAt(i, start) ? color : ink; x.fillText(d, col(i), top + rh * (k + 0.5) + 5.4 * u); }));
-    const no = String(month + 1).padStart(2, '0'), R = X + w - 28 * u, B = Y + h - 34 * u; x.textAlign = 'right'; face(x, 60 * u, 700); x.fillStyle = color; x.fillText(no, R, B); const L = R - x.measureText(no).width - 12 * u; x.fillStyle = ink; face(x, 20 * u, 700); x.fillText(NAMES[month], L, B - 22 * u); face(x, 15 * u, 500); x.fillStyle = '#6b6b6b'; x.fillText(String(year), L, B - 1 * u); x.restore();
+    x.save(); x.textBaseline = 'alphabetic'; x.textAlign = 'center'; face(x, 11 * u, 500); for (let i = 0; i < 7; i++) { x.fillStyle = weekendAt(i, start) ? week : soft; x.fillText(DAYS[(i + start) % 7], col(i), Y + 42 * u); }
+    face(x, 15 * u, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; x.fillStyle = weekendAt(i, start) ? week : ink; x.fillText(d, col(i), top + rh * (k + 0.5) + 5.4 * u); }));
+    const no = String(month + 1).padStart(2, '0'), R = X + w - 28 * u, B = Y + h - 34 * u; x.textAlign = 'right'; face(x, 60 * u, 700); x.fillStyle = color; x.fillText(no, R, B); const L = R - x.measureText(no).width - 12 * u; x.fillStyle = ink; face(x, 20 * u, 700); x.fillText(NAMES[month], L, B - 22 * u); face(x, 15 * u, 500); x.fillStyle = soft; x.fillText(String(year), L, B - 1 * u); x.restore();
   }
   // where the dates sit when the painting fills the page, in page pixels
   function block(w, h, rows) { const u = Math.min(w / 700, h / 700), H = (42 + 26 + 30 * rows) * u; return { u, x: w / 2 - 213.5 * u, y: h - H - 42 * u, w: 427 * u, h: H }; }
@@ -41,5 +46,5 @@
   }
   const ready = () => (document.fonts ? Promise.race([Promise.all(['500 20px Grandstander', '700 20px Grandstander'].map((f) => document.fonts.load(f, 'January 2027'))), new Promise((r) => setTimeout(r, 2500))]).catch(() => 0) : Promise.resolve());
   const next = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1); };
-  window.Month = { NAMES, FACE, weeks, accent, draw, desk, block, over, ready, next };
+  window.Month = { NAMES, FACE, weeks, accent, fit, inkOn, softOn, contrast, lum, draw, desk, block, over, ready, next };
 })();

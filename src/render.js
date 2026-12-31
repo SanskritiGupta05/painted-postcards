@@ -25,9 +25,9 @@
   // uFit: photo units -> card pixels (scale, offset x, offset y)
   const FS_UNDER = HEAD + `in vec2 uv;layout(location=0) out vec4 c;layout(location=1) out vec4 h;uniform sampler2D uTex;uniform vec3 uFit;uniform vec2 uCard,uSize;
 void main(){vec2 p=(vec2(uv.x,1.-uv.y)*uCard-uFit.yz)/uFit.x/uSize;if(p.x<0.||p.y<0.||p.x>1.||p.y>1.)discard;vec4 t=texture(uTex,p);if(t.a<.6)discard;c=vec4(t.rgb,1.);h=vec4(.2,1.,0.,1.);}`;
-  const VS_STROKE = HEAD + `layout(location=0) in vec4 aE;layout(location=1) in vec4 aM;layout(location=2) in vec4 aC;uniform vec3 uFit;uniform vec2 uCard;flat out vec3 vC;flat out vec2 vK;out vec2 vUV;
+  const VS_STROKE = HEAD + `layout(location=0) in vec4 aE;layout(location=1) in vec4 aM;layout(location=2) in vec4 aC;uniform vec3 uFit;uniform vec2 uCard;uniform float uWide;flat out vec3 vC;flat out vec2 vK;out vec2 vUV;
 void main(){float t=float(gl_VertexID>>1)/8.,s=float(gl_VertexID&1)*2.-1.,i=1.-t;vec2 q=aE.xy*i*i+aM.xy*2.*t*i+aE.zw*t*t,d=normalize((aM.xy-aE.xy)*i+(aE.zw-aM.xy)*t+vec2(1e-5,0));
- d=normalize(aE.zw-aE.xy+vec2(1e-5,0))*.25+d;d=normalize(d);vec2 e=aE.zw-aE.xy;q+=e*(t-.5)*.09;q+=vec2(-d.y,d.x)*s*aM.z*.5;vec2 n=(q*uFit.x+uFit.yz)/uCard;gl_Position=vec4(n.x*2.-1.,1.-n.y*2.,0.,1.);vUV=vec2(s*.5+.5,t);vC=aC.rgb;vK=vec2(aC.w,aM.w);}`;
+ d=normalize(aE.zw-aE.xy+vec2(1e-5,0))*.25+d;d=normalize(d);vec2 e=aE.zw-aE.xy;q+=e*(t-.5)*.09;q+=vec2(-d.y,d.x)*s*aM.z*uWide*.5;vec2 n=(q*uFit.x+uFit.yz)/uCard;gl_Position=vec4(n.x*2.-1.,1.-n.y*2.,0.,1.);vUV=vec2(s*.5+.5,t);vC=aC.rgb;vK=vec2(aC.w,aM.w);}`;
   const FS_STROKE = HEAD + `uniform sampler2DArray uBrush;flat in vec3 vC;flat in vec2 vK;in vec2 vUV;layout(location=0) out vec4 c;layout(location=1) out vec4 h;
 void main(){vec2 uv=vUV;if(fract(vK.y*37.)>.5)uv.x=1.-uv.x;if(fract(vK.y*71.)>.5)uv.y=1.-uv.y;vec2 m=texture(uBrush,vec3(uv,vK.x)).rg;if(m.r<.42)discard;c=vec4(vC,1.);h=vec4(clamp(m.g*.62+fract(vK.y*13.)*.38,0.,1.),1.,0.,1.);}`;
   const FS_PAPER = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uC,uH;uniform vec2 uRes;uniform float uSS,uRelief,uUnit;uniform vec3 uPaper;
@@ -57,14 +57,14 @@ void main(){vec2 px=uv*uRes;ivec2 b=ivec2(floor(px)*uSS);int n=int(uSS+.5),k=max
       const P = this.plan, cw = w - bleed * 2, ch = h - bleed * 2; if (edge === 'full') { const s = Math.max(w / P.W, h / P.H); return [s, (w - P.W * s) / 2, (h - P.H * s) / 2]; }
       const m = 0.065 * Math.min(cw, ch), [x0, y0, x1, y1] = P.box, base = cw / P.W, s = edge === 'torn' ? base : Math.min((cw - m * 2) / (x1 - x0), (ch - m * 2) / (y1 - y0), base * 1.3); return [s, w / 2 - (x0 + x1) / 2 * s, h / 2 - (y0 + y1) / 2 * s];
     }
-    draw(w, h, { ss = 2, share = 1, bleed = 0, edge = 'island', paper = [0.945, 0.918, 0.859], under = true, long = 0, blank = false } = {}) {
+    draw(w, h, { ss = 2, share = 1, bleed = 0, edge = 'island', paper = [0.945, 0.918, 0.859], under = true, long = 0, blank = false, wide = 1 } = {}) {
       const gl = this.gl, W = w * ss, H = h * ss; if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
       if (this.tw !== W || this.th !== H) { if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteTexture(this.tC); gl.deleteTexture(this.tH); } this.tw = W; this.th = H; this.tC = this.tex(W, H, gl.RGBA8, gl.RGBA, gl.NEAREST); this.tH = this.tex(W, H, gl.RG8, gl.RG, gl.NEAREST); this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tC, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.tH, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       if (this.plan && !blank) {
         const f = this.fit(w, h, bleed, edge); this.lastFit = f; gl.activeTexture(gl.TEXTURE0);
         if (under && share > 0.12) { gl.useProgram(this.pU.p); gl.bindVertexArray(this.vE); gl.bindTexture(gl.TEXTURE_2D, this.under); gl.uniform1i(this.pU.uTex, 0); gl.uniform3fv(this.pU.uFit, f); gl.uniform2f(this.pU.uCard, w, h); gl.uniform2f(this.pU.uSize, this.plan.W, this.plan.H); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-        gl.useProgram(this.pS.p); gl.bindVertexArray(this.vS); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush); gl.uniform1i(this.pS.uBrush, 0); gl.uniform3fv(this.pS.uFit, f); gl.uniform2f(this.pS.uCard, w, h); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 18, Math.floor(this.plan.count * share));
+        gl.useProgram(this.pS.p); gl.bindVertexArray(this.vS); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush); gl.uniform1i(this.pS.uBrush, 0); gl.uniform3fv(this.pS.uFit, f); gl.uniform2f(this.pS.uCard, w, h); gl.uniform1f(this.pS.uWide, wide); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 18, Math.floor(this.plan.count * share));
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(this.pP.p); gl.bindVertexArray(this.vE); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tC); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tH); gl.uniform1i(this.pP.uC, 0); gl.uniform1i(this.pP.uH, 1);
       gl.uniform2f(this.pP.uRes, w, h); gl.uniform1f(this.pP.uSS, ss); gl.uniform1f(this.pP.uRelief, 0.2); gl.uniform1f(this.pP.uUnit, (long || Math.max(w, h)) / 1300); gl.uniform3fv(this.pP.uPaper, paper); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
