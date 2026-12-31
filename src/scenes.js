@@ -1,4 +1,4 @@
-// Three little places, drawn in code, that the landing page paints for real with the same engine as the studio.
+// Three little places, drawn in code and painted with the same engine as your photos. They fill the calendar type cards.
 (function () {
   const W = 1200, H = 800;
   const make = (seed, fn) => () => {

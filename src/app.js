@@ -13,7 +13,7 @@
   // ---- what is being made ----
   let ids = 0; const item = (title, month) => ({ title, month, photo: null, pid: 0, mask: null, touched: false, rev: 0, name: '', view: { z: 1, x: 0.5, y: 0.5 }, seed: 7, parts: [], plan: null, key: '', edge: 'island', sky: null, size: 1, story: 0.8, paper: 1, format: 0, upright: false, past: [], ahead: [], thumb: null, msg: '', to: ['', '', ''] });
   const first = Month.next(), cards = [item('Postcard 1')], cal = { type: null, paper: 1, format: 0, upright: true, start: 1, year: first.getFullYear(), months: Month.NAMES.map((n, i) => item(n, i)) };
-  let kind = 'postcard', tool = 'pan', made = 1; const at = { postcard: 0, calendar: first.getMonth() };
+  /* calendars only for now: set kind to 'postcard' to bring the postcard maker back */ let kind = 'calendar', tool = 'pan', made = 1; const at = { postcard: 0, calendar: first.getMonth() };
   const isCal = (i = it()) => i.month !== undefined, it = () => (kind === 'calendar' ? cal.months[at.calendar] : cards[at.postcard]), own = (i = it()) => (isCal(i) ? cal : i), type = () => cal.type || 'wall', paper = (i) => rgb(PAPERS[own(i).paper][1]);
   const sizes = (i) => (!isCal(i) ? SIZES.postcard : type() === 'desk' ? SIZES.desk : SIZES.page), filled = (i) => isCal(i) && type() !== 'wall', edgeOf = (i) => (filled(i) ? 'full' : i.edge), skyOf = (i) => i.sky || (filled(i) ? 'painted' : 'paper');
   // the whole sheet, and the part of it that holds the painting: all of a postcard or full picture, a little over half of the others
@@ -69,7 +69,7 @@
   function month() { const i = it(), m = $('month'); if (!isCal(i) || !R || !m.clientWidth) return; const w = Math.round(m.clientWidth * ratio()), h = Math.round(m.clientHeight * ratio()), x = m.getContext('2d'); m.width = w; m.height = h; if (type() !== 'full') x.drawImage(bare(w, h, longSide(), paper(i)), 0, 0); if (type() !== 'full' || i.photo) setMonth(x, 0, 0, w, h, i); m.setAttribute('aria-label', `Calendar for ${i.title} ${cal.year}`); }
 
   // ---- the back of a postcard ----
-  const flat = (i) => { const [a, b] = sheet(i); return [Math.max(a, b), Math.min(a, b)]; }, stampArt = new Image(); let stampOk = new Promise((r) => { stampArt.onload = stampArt.onerror = r; }); stampArt.src = document.querySelector('link[rel=icon]').href;
+  const flat = (i) => { const [a, b] = sheet(i); return [Math.max(a, b), Math.min(a, b)]; }, stampArt = new Image(); let stampOk = new Promise((r) => { stampArt.onload = stampArt.onerror = r; }); stampArt.src = document.querySelector('.brand img').src;
   const wrap = (x, t, w) => t.split('\n').flatMap((l) => { const out = []; let c = ''; for (const s of l.match(/\S+\s*|\s+/g) || ['']) { if (c && x.measureText((c + s).trimEnd()).width > w) { out.push(c); c = ''; } let k = s; while (x.measureText(k.trimEnd()).width > w && k.length > 1) { let n = k.length - 1; while (n > 1 && x.measureText(k.slice(0, n)).width > w) n--; out.push(k.slice(0, n)); k = k.slice(n); } c += k; } out.push(c); return out; });
   const probe = document.createElement('canvas').getContext('2d');
   function letters(i) { const [a, b] = flat(i), H = 540 * b / a - 64, W = 540 * 0.53 - 54; for (const s of [22, 19, 16.5, 14]) { probe.font = `500 ${s}px ${Month.FACE}`; const l = wrap(probe, i.msg, W); if (l.length * s * 1.45 <= H) return { s, l }; } return null; }
@@ -99,7 +99,7 @@
     $('drop').hidden = $('tries').hidden = !!i.photo; $('view').hidden = !i.photo || tool !== 'pan'; $('msg').value = i.msg; all('.to').forEach((e, n) => (e.value = i.to[n])); if (!c) fitMsg();
     say(''); if (now) now.stop(); now = null; clearTimeout(timer); cancelAnimationFrame(anim); ready(); if (!R || (c && !cal.type)) { if (c && !cal.type) mocks(); return; } clearOver(); month(); back(); if (i.photo) { if (!(i.plan && i.key === keyOf(i))) R.draw(...screen(), { blank: true, long: longSide(), paper: paper(i) }); plan(); } else { draw(); tiles(); }
   }
-  const PEN = $('rename').innerHTML, PLUS = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></svg>';
+  const PEN = $('rename').innerHTML, PLUS = '<svg class="i" data-i="plus" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></svg>';
   function list() {
     if ($('list').querySelector('input')) return; const c = kind === 'calendar', rows = (c ? cal.months : cards).map((i, n) => { const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('b'), on = n === at[kind] && !(c && !cal.type); b.type = 'button'; b.className = 'go'; li.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); t.textContent = i.title; if (i.thumb && i.photo) b.append(i.thumb); else b.insertAdjacentHTML('beforeend', `<span class="th">${PLUS}</span>`); b.append(t); b.onclick = () => go(n); li.append(b); if (!c && on) { const p = document.createElement('button'); p.type = 'button'; p.className = 'pen'; p.innerHTML = PEN; p.setAttribute('aria-label', 'Rename ' + i.title); p.onclick = rename; li.append(p); } return li; });
     if (!c) { const li = document.createElement('li'); li.innerHTML = `<button class="go" type="button"><span class="th">${PLUS}</span><b>Add postcard</b></button>`; li.firstChild.onclick = () => { const p = item('Postcard ' + ++made); p.paper = it().paper; p.format = it().format; cards.push(p); go(cards.length - 1); $('list').lastChild.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; rows.push(li); }
@@ -110,7 +110,7 @@
   $('rename').onclick = rename; all('input[name=kind]').forEach((e) => e.addEventListener('change', () => { kind = e.value; sync(); }));
   const pickType = (t) => { if ((cal.type === 'desk') !== (t === 'desk')) cal.format = 0; cal.type = t; sync(); }; all('#types button').forEach((b) => (b.onclick = () => pickType(b.dataset.type))); $('type').onchange = (e) => pickType(e.target.value);
 
-  async function open(file) {
+  async function open(file) { if ($('hello').open) $('hello').close();
     if (!file) return; if (kind === 'calendar' && !cal.type) { cal.type = 'wall'; sync(); } const i = it(); say('Opening photo');
     try {
       const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 3000 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); b.close();
@@ -232,9 +232,22 @@
   $('keepX').onclick = () => $('keep').close();
   async function give([, , name, make]) { files(false); $('save').disabled = true; say('Painting at print size'); await new Promise((r) => setTimeout(r, 40)); try { const blob = await make(); if (hosted) await hand(blob, name); else { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); } say(''); } catch (e) { say('Could not save: ' + e.message, 1); } ready(); }
 
-  if (new URLSearchParams(location.search).get('make') === 'calendar') kind = 'calendar'; fill($('tip'));
+  fill($('tip'));
   setTimeout(() => SCENES.forEach((s) => { const src = s.draw(), b = document.createElement('button'), c = document.createElement('canvas'); c.width = 162; c.height = 108; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, 162, 108); b.type = 'button'; b.setAttribute('aria-label', 'Try the picture: ' + s.name); b.append(c); b.onclick = () => src.toBlob((f) => open(new File([f], s.name.toLowerCase().replace(/ /g, '-') + '.png', { type: 'image/png' }))); $('tries').append(b); }), 60);
   try { R = new PostcardRenderer(cv); } catch (e) { say(e.message, 1); $('drop').disabled = true; }
   sync(); Month.ready().then(() => { month(); if (kind === 'postcard') fitMsg(); }); stampOk.then(back);
   window.keepsake = { open, front, reverse, pdf, cards, cal, it, choices };
+
+  // ---- the welcome: opens on every load, while the lake paints itself in ----
+  { const d = $('hello'), c = $('helloCv'), bye = () => d.close(); let down = null;
+    $('helloGo').onclick = bye; d.addEventListener('pointerdown', (e) => { down = e.target; }); d.addEventListener('click', (e) => { if (e.target === d && down === d) { const b = d.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) bye(); } });
+    d.showModal();
+    (async () => { let P = null; try {
+      await Promise.race([Promise.allSettled(d.getAnimations().map((m) => m.finished)), new Promise((r) => setTimeout(r, 700))]); d.style.transition = 'none'; await new Promise(requestAnimationFrame); d.style.transition = '';
+      const w = c.width = Math.round(c.clientWidth * 2), h = c.height = Math.round(c.clientHeight * 2), k = 620 / Math.max(w, h), x = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, pap = rgb(PAPERS[1][1]);
+      P = new PostcardRenderer(document.createElement('canvas')); P.load(await run(job(scene('lake'), Math.round(w * k), Math.round(h * k), { edge: 'island', sky: 'paper', size: 1 }, false)));
+      const show = (share) => { P.draw(w, h, { share, edge: 'island', paper: pap, under: share === 1 }); x.drawImage(P.cv, 0, 0); };
+      if (!still) { const t0 = performance.now(); for (let t = 0; t < 1 && d.open;) { t = Math.min(1, (performance.now() - t0) / 3600); show(Math.min(0.999, t)); await new Promise(requestAnimationFrame); } } if (d.open) show(1);
+    } catch (e) { c.hidden = true; } finally { const g = P && P.cv.getContext('webgl2'), l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); } })();
+  }
 })();

@@ -3,5 +3,12 @@
   "framework": null,
   "buildCommand": "node build.mjs",
   "outputDirectory": "public",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/studio",
+      "destination": "/",
+      "permanent": false
+    }
+  ]
 }
