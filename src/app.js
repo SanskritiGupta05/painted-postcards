@@ -1,83 +1,240 @@
-// Painted Postcards, part 3: the page.
+// Keepsake, part 3: the studio. Every postcard and every month keeps its own photo, painting, settings and undo steps, all in memory.
 (function () {
-  const $ = (id) => document.getElementById(id), card = $('card'), cv = $('cv'), over = $('over'), ox = over.getContext('2d'), side = $('side'), DPI = 300, LONG = 1100;
-  const FORMATS = [['6 × 4 in postcard', 152.4, 101.6], ['A6 postcard, 148 × 105 mm', 148, 105], ['7 × 5 in card', 177.8, 127], ['Square, 5.5 in', 139.7, 139.7], ['A4 print', 297, 210]];
-  FORMATS.forEach(([n], i) => $('format').add(new Option(n, i)));
-  const st = { photo: null, mask: null, name: 'photo', upright: false, view: { z: 1, x: 0.5, y: 0.5 }, seed: 7, tool: 'pan', plan: null }; let R, job = 0, worker = null, anim = 0, timer = 0;
-  const pickOf = (n) => document.querySelector(`input[name=${n}]:checked`).value;
-  const say = (t) => { $('busy').hidden = !t; $('busy').textContent = t || ''; };
-  const mm = () => { const [, a, b] = FORMATS[$('format').value]; return st.upright ? [b, a] : [a, b]; };
-  const grid = () => { const [a, b] = mm(), k = LONG / Math.max(a, b); return [Math.round(a * k), Math.round(b * k)]; };
-  const px = (bleed) => mm().map((v) => Math.round((v + (bleed ? 6 : 0)) / 25.4 * DPI));
+  const $ = (id) => document.getElementById(id), all = (q) => [...document.querySelectorAll(q)], card = $('card'), cv = $('cv'), over = $('over'), ox = over.getContext('2d'), DPI = 300, LONG = 1100, PART = 0.54;
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), still = () => document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PAPERS = [['Cream', '#f1eadb'], ['White', '#fbfaf6'], ['Blush', '#f6dfd8'], ['Butter', '#f7e8b9'], ['Sage', '#dce5cd'], ['Sky', '#d6e5ec'], ['Lilac', '#e3deee']];
+  // name, width, height in mm
+  const SIZES = {
+    postcard: [['6 × 4 in', 152.4, 101.6], ['A6, 148 × 105 mm', 148, 105], ['7 × 5 in', 177.8, 127], ['Square, 5.5 in', 139.7, 139.7]],
+    page: [['A4, 210 × 297 mm', 297, 210], ['A3, 297 × 420 mm', 420, 297], ['A5, 148 × 210 mm', 210, 148], ['Letter, 8.5 × 11 in', 279.4, 215.9]],
+    desk: [['148 × 85 mm', 148, 85], ['A6, 148 × 105 mm', 148, 105], ['6 × 4 in', 152.4, 101.6]],
+  };
 
+  // ---- what is being made ----
+  let ids = 0; const item = (title, month) => ({ title, month, photo: null, pid: 0, mask: null, touched: false, rev: 0, name: '', view: { z: 1, x: 0.5, y: 0.5 }, seed: 7, parts: [], plan: null, key: '', edge: 'island', sky: null, size: 1, story: 0.8, paper: 1, format: 0, upright: false, past: [], ahead: [], thumb: null, msg: '', to: ['', '', ''] });
+  const first = Month.next(), cards = [item('Postcard 1')], cal = { type: null, paper: 1, format: 0, upright: true, start: 1, year: first.getFullYear(), months: Month.NAMES.map((n, i) => item(n, i)) };
+  let kind = 'postcard', tool = 'pan', made = 1; const at = { postcard: 0, calendar: first.getMonth() };
+  const isCal = (i = it()) => i.month !== undefined, it = () => (kind === 'calendar' ? cal.months[at.calendar] : cards[at.postcard]), own = (i = it()) => (isCal(i) ? cal : i), type = () => cal.type || 'wall', paper = (i) => rgb(PAPERS[own(i).paper][1]);
+  const sizes = (i) => (!isCal(i) ? SIZES.postcard : type() === 'desk' ? SIZES.desk : SIZES.page), filled = (i) => isCal(i) && type() !== 'wall', edgeOf = (i) => (filled(i) ? 'full' : i.edge), skyOf = (i) => i.sky || (filled(i) ? 'painted' : 'paper');
+  // the whole sheet, and the part of it that holds the painting: all of a postcard or full picture, a little over half of the others
+  const sheet = (i = it()) => { const [, a, b] = sizes(i)[own(i).format]; return own(i).upright && !(isCal(i) && type() === 'desk') ? [b, a] : [a, b]; };
+  const split = (i) => isCal(i) && type() !== 'full', stacked = (i = it()) => { const [a, b] = sheet(i); return a <= b; }, mm = (i = it()) => { const [a, b] = sheet(i); return !split(i) ? [a, b] : stacked(i) ? [a, b * PART] : [a * PART, b]; };
+  const grid = (i = it()) => { const [a, b] = mm(i), k = LONG / Math.max(a, b); return [Math.round(a * k), Math.round(b * k)]; }, px = (i, bleed) => sheet(i).map((v) => Math.round((v + (bleed ? 6 : 0)) / 25.4 * DPI));
   // where the photo sits in the planning grid
-  function place(W, H) { const p = st.photo, v = st.view, s = Math.max(W / p.width, H / p.height) * v.z, w = p.width * s, h = p.height * s, hx = W / 2 / w, hy = H / 2 / h; v.x = Math.min(1 - hx, Math.max(hx, v.x)); v.y = Math.min(1 - hy, Math.max(hy, v.y)); return [W / 2 - v.x * w, H / 2 - v.y * h, w, h, s]; }
-  function size() { const [a, b] = mm(); card.style.aspectRatio = a + '/' + b; card.style.setProperty('--ar', a / b); const [w, h] = px($('bleed').checked); $('info').textContent = `PNG, ${w} × ${h} pixels, ${DPI} dpi`; }
-  function screen() { const [a, b] = mm(), w = Math.round(Math.min(1800, Math.max(500, card.clientWidth * Math.min(2, devicePixelRatio || 1)))); return [w, Math.round(w * b / a)]; }
+  function place(i, W, H) { const p = i.photo, v = i.view, s = Math.max(W / p.width, H / p.height) * v.z, w = p.width * s, h = p.height * s, hx = W / 2 / w, hy = H / 2 / h; v.x = Math.min(1 - hx, Math.max(hx, v.x)); v.y = Math.min(1 - hy, Math.max(hy, v.y)); return [W / 2 - v.x * w, H / 2 - v.y * h, w, h]; }
 
-  function plan() {
-    clearTimeout(timer); if (!st.photo) return; const [W, H] = grid(), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }), P = place(W, H);
-    x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(st.photo, P[0], P[1], P[2], P[3]); const rgba = x.getImageData(0, 0, W, H).data; let erase = null;
-    if (st.touched) { x.clearRect(0, 0, W, H); x.drawImage(st.mask, P[0], P[1], P[2], P[3]); const m = x.getImageData(0, 0, W, H).data; erase = new Uint8Array(W * H); for (let i = 0; i < erase.length; i++) if (m[i * 4 + 3] > 100) erase[i] = m[i * 4] > 128 ? 1 : 2; }
-    const edge = pickOf('edge'), msg = { W, H, rgba, erase, opts: { seed: st.seed, story: +$('story').value, size: +$('size').value, loose: 1, sky: pickOf('sky'), edge } }, id = ++job;
-    say('Planning brushstrokes'); if (worker) worker.terminate(); worker = null;
-    const done = (p) => { if (id !== job) return; if (!p.count) { say('Nothing left to paint. Bring some of the photo back.'); st.plan = null; $('save').disabled = true; return; } st.plan = p; st.edge = edge; $('save').disabled = false; R.load(p); say(''); reveal(); };
-    const local = () => setTimeout(() => { if (id !== job) return; try { done(planPainting(msg)); } catch (e) { say('This photo could not be painted: ' + e.message); } }, 30);
-    try { const u = URL.createObjectURL(new Blob([planPainting.toString() + ';onmessage=(e)=>{const p=planPainting(e.data);postMessage(p,[p.strokes.buffer,p.under.buffer]);};'], { type: 'text/javascript' })); worker = new Worker(u); worker.onmessage = (e) => { URL.revokeObjectURL(u); done(e.data); }; worker.onerror = (e) => { e.preventDefault(); worker = null; local(); }; worker.postMessage(msg); } catch (e) { worker = null; local(); }
+  let R, blank, tiny; const say = (t, stop) => { $('busy').hidden = !t; $('busy').textContent = t || ''; $('busy').classList.toggle('stop', !!stop); };
+  const bare = (w, h, long, p) => { if (!blank) blank = new PostcardRenderer(document.createElement('canvas')); blank.draw(w, h, { blank: true, long, paper: p }); return blank.cv; };
+
+  // ---- planning, away from the page so it stays smooth ----
+  let src = null; function run(msg) {
+    let w = null, dead = false; const local = (ok, no) => setTimeout(() => { if (dead) return; try { ok(paintParts(msg)); } catch (e) { no(e); } }, 30);
+    const p = new Promise((ok, no) => { try { if (!src) src = URL.createObjectURL(new Blob([planPainting.toString() + ';' + paintParts.toString() + ';onmessage=(e)=>{const p=paintParts(e.data);postMessage(p,[p.strokes.buffer,p.under.buffer]);};'], { type: 'text/javascript' })); w = new Worker(src); w.onmessage = (e) => { w.terminate(); ok(e.data); }; w.onerror = (e) => { e.preventDefault(); w.terminate(); local(ok, no); }; w.postMessage(msg); } catch (e) { local(ok, no); } });
+    p.stop = () => { dead = true; if (w) w.terminate(); }; return p;
   }
-  const later = (ms = 250) => { if (!st.photo) return; clearTimeout(timer); timer = setTimeout(plan, ms); };
-  function draw(share = 1) { const [w, h] = screen(); R.draw(w, h, { share, edge: st.edge }); }
-  function reveal() { cancelAnimationFrame(anim); clearOver(); if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(); const t0 = performance.now(), go = () => { const t = Math.min(1, (performance.now() - t0) / 1900); draw(t < 1 ? 0.01 + 0.99 * t * t : 1); if (t < 1) anim = requestAnimationFrame(go); }; go(); }
-  function finishNow() { cancelAnimationFrame(anim); if (st.plan) draw(); }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) finishNow(); });
+  function keyOf(i) { const [W, H] = grid(i); place(i, W, H); return JSON.stringify([W, H, i.pid, i.view, i.rev, i.seed, i.parts, edgeOf(i), skyOf(i), i.size, i.story]); }
+  function job(i, W, H, opts = {}, parts = true) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }), P = place(i, W, H); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(i.photo, ...P); const rgba = x.getImageData(0, 0, W, H).data; let erase = null;
+    if (i.touched) { x.clearRect(0, 0, W, H); x.drawImage(i.mask, ...P); const m = x.getImageData(0, 0, W, H).data; erase = new Uint8Array(W * H); for (let k = 0; k < erase.length; k++) if (m[k * 4 + 3] > 100) erase[k] = m[k * 4] > 128 ? 1 : 2; }
+    return { W, H, rgba, erase, opts: { seed: i.seed, story: i.story, size: i.size, loose: 1, sky: skyOf(i), edge: edgeOf(i), ...opts }, parts: parts ? i.parts.map((q) => ({ box: [P[0] + q.x * P[2], P[1] + q.y * P[3], P[0] + (q.x + q.w) * P[2], P[1] + (q.y + q.h) * P[3]], opts: { ...(q.mix && { mix: q.mix }), ...(q.loose && { loose: q.loose }), ...(q.story && { story: Math.min(1.5, i.story + q.story) }), ...(q.size && { size: i.size * q.size }) } })) : [] };
+  }
+  async function planned(i) { const k = keyOf(i); if (i.plan && i.key === k) return i.plan; const p = await run(job(i, ...grid(i))); if (keyOf(i) === k) { i.plan = p; i.key = k; } return p; }
+
+  let timer = 0, now = null; const NONE = 'Nothing left to paint. Undo, or bring some of the photo back.';
+  function plan(quiet) {
+    clearTimeout(timer); if (now) now.stop(); now = null; const i = it(); if (!i.photo) return; const k = keyOf(i); if (i.plan && i.key === k) { say(i.plan.count ? '' : NONE, 1); return show(i, true); }
+    say(quiet ? 'Painting this part' : 'Planning brushstrokes'); const j = (now = run(job(i, ...grid(i))));
+    j.then((p) => { if (now !== j) return; now = null; i.plan = p; i.key = k; if (!p.count) { say(NONE, 1); return show(i, true); } say(''); show(i, quiet); }, (e) => { if (now === j) { now = null; say('This photo could not be painted: ' + e.message, 1); } });
+  }
+  const later = (ms = 250) => { if (!it().photo) return; clearTimeout(timer); timer = setTimeout(plan, ms); };
+
+  // ---- drawing on the desk ----
+  let anim = 0; const ratio = () => Math.min(2, devicePixelRatio || 1);
+  function screen() { const [a, b] = mm(), w = Math.round(Math.min(1800, Math.max(200, $('pic').clientWidth * ratio()))); return [w, Math.round(w * b / a)]; }
+  const longSide = () => screen()[0] / mm()[0] * Math.max(...sheet());
+  function draw(share = 1) { const i = it(), [w, h] = screen(), ok = i.plan && i.plan.count && i.photo; R.draw(w, h, { share, edge: edgeOf(i), long: longSide(), paper: paper(i), blank: !ok }); if (share === 1 && ok) keepThumb(i); }
+  function show(i, quick) { cancelAnimationFrame(anim); clearOver(); month(); ready(); if (!i.plan) return; if (i.plan.count) R.load(i.plan); if (quick || still()) draw(); else { const t0 = performance.now(), go = () => { const t = Math.min(1, (performance.now() - t0) / 1900); draw(t < 1 ? 0.01 + 0.99 * t * t : 1); if (t < 1) anim = requestAnimationFrame(go); }; go(); } if (sel) showPick(); clearTimeout(tileT); tileT = setTimeout(tiles, quick ? 150 : 2000); }
+  function finishNow() { cancelAnimationFrame(anim); if (R) draw(); } document.addEventListener('visibilitychange', () => { if (document.hidden) finishNow(); });
+  function keepThumb(i) { const c = i.thumb || (i.thumb = Object.assign(document.createElement('canvas'), { width: 108, height: 72, className: 'th' })), x = c.getContext('2d'), s = Math.max(108 / cv.width, 72 / cv.height), fresh = !c.isConnected; x.imageSmoothingQuality = 'high'; x.drawImage(cv, (108 - cv.width * s) / 2, (72 - cv.height * s) / 2, cv.width * s, cv.height * s); if (fresh) list(); }
+
+  // ---- the month ----
+  const date = (i) => ({ year: cal.year, month: i.month, start: cal.start, ink: '#1f2647', color: i.plan && i.plan.count ? Month.accent(i.plan, paper(i)) : '#b8432e' });
+  // reads the painting under the dates and picks light or dark lettering, with a wash behind it if the painting is busy there
+  function tone(i, w, h) {
+    const p = i.photo && i.plan && i.plan.count ? i.plan : null, dark = { ink: '#1f2647', weekend: '#a83a27', shade: [1, 1, 1], wash: 0 }; if (!p) return dark; const b = Month.block(w, h, Month.weeks(cal.year, i.month, cal.start).length), X0 = Math.floor(b.x / w * p.W), X1 = Math.ceil((b.x + b.w) / w * p.W), Y0 = Math.floor(b.y / h * p.H), Y1 = Math.min(p.H, Math.ceil((b.y + b.h) / h * p.H)), m = [0, 0, 0]; let n = 0, s = 0, q = 0;
+    for (let y = Y0; y < Y1; y += 4) for (let x = X0; x < X1; x += 4) { const o = (y * p.W + x) * 4, a = p.under[o + 3] > 128, c = [0, 1, 2].map((k) => (a ? p.under[o + k] / 236 : paper(i)[k])), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; for (let k = 0; k < 3; k++) m[k] += c[k]; s += l; q += l * l; n++; }
+    const l = s / n, dev = Math.sqrt(Math.max(0, q / n - l * l)), avg = m.map((v) => v / n), light = l < 0.72, wash = light ? Math.min(0.8, Math.max(0, (dev - 0.05) * 2.5) + Math.max(0, (l - 0.36) * 2.2)) : Math.min(0.6, Math.max(0, (dev - 0.05) * 3)); return light ? { ink: '#fff9e6', weekend: '#ffdc85', shade: avg.map((v) => v * 0.5), wash } : { ...dark, shade: avg.map((v) => 1 - (1 - v) * 0.25), wash };
+  }
+  const setMonth = (x, X, Y, w, h, i) => (type() === 'full' ? Month.over(x, X, Y, w, h, { ...date(i), ...tone(i, w, h) }) : Month[type() === 'desk' ? 'desk' : 'draw'](x, X, Y, w, h, date(i)));
+  function month() { const i = it(), m = $('month'); if (!isCal(i) || !R || !m.clientWidth) return; const w = Math.round(m.clientWidth * ratio()), h = Math.round(m.clientHeight * ratio()), x = m.getContext('2d'); m.width = w; m.height = h; if (type() !== 'full') x.drawImage(bare(w, h, longSide(), paper(i)), 0, 0); if (type() !== 'full' || i.photo) setMonth(x, 0, 0, w, h, i); m.setAttribute('aria-label', `Calendar for ${i.title} ${cal.year}`); }
+
+  // ---- the back of a postcard ----
+  const flat = (i) => { const [a, b] = sheet(i); return [Math.max(a, b), Math.min(a, b)]; }, stampArt = new Image(); let stampOk = new Promise((r) => { stampArt.onload = stampArt.onerror = r; }); stampArt.src = document.querySelector('link[rel=icon]').href;
+  const wrap = (x, t, w) => t.split('\n').flatMap((l) => { const out = []; let c = ''; for (const s of l.match(/\S+\s*|\s+/g) || ['']) { if (c && x.measureText((c + s).trimEnd()).width > w) { out.push(c); c = ''; } let k = s; while (x.measureText(k.trimEnd()).width > w && k.length > 1) { let n = k.length - 1; while (n > 1 && x.measureText(k.slice(0, n)).width > w) n--; out.push(k.slice(0, n)); k = k.slice(n); } c += k; } out.push(c); return out; });
+  const probe = document.createElement('canvas').getContext('2d');
+  function letters(i) { const [a, b] = flat(i), H = 540 * b / a - 64, W = 540 * 0.53 - 54; for (const s of [22, 19, 16.5, 14]) { probe.font = `500 ${s}px ${Month.FACE}`; const l = wrap(probe, i.msg, W); if (l.length * s * 1.45 <= H) return { s, l }; } return null; }
+  function drawBack(x, X, Y, w, h, i, words) {
+    const u = w / 540, line = own(i).paper === 1 ? '#dedede' : '#1f264730'; x.save(); x.translate(X, Y); x.fillStyle = line; x.fillRect(w * 0.53, 32 * u, 1.5 * u, h - 64 * u); for (let n = 0; n < 3; n++) x.fillRect(w * 0.53 + 25 * u, h - (32 + 37.5 * n) * u, w * 0.47 - 57 * u, 1.5 * u);
+    const S = 64 * u, c = document.createElement('canvas'); c.width = c.height = Math.ceil(S); const y = c.getContext('2d'); y.fillStyle = '#fff'; y.beginPath(); y.roundRect(0, 0, S, S, 6 * u); y.fill(); y.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 5; k++) for (const [p, q] of [[1, 0], [1, 1], [0, 0], [0, 1]]) { const d = S * (k + 0.5) / 5; y.beginPath(); y.arc(p ? d : q * S, p ? q * S : d, 3.4 * u, 0, 7); y.fill(); }
+    x.shadowColor = '#00000026'; x.shadowBlur = 7 * u; x.shadowOffsetY = 1.5 * u; x.drawImage(c, w - 32 * u - S, 32 * u); x.shadowColor = 'transparent'; if (stampArt.naturalWidth) { const H = 46 * u, W = H * 64 / 66; x.drawImage(stampArt, w - 32 * u - S / 2 - W / 2, 32 * u + S / 2 - H / 2, W, H); }
+    if (words) { const f = letters(i); x.fillStyle = '#1f2647'; x.textBaseline = 'alphabetic'; if (f) { x.font = `500 ${f.s * u}px ${Month.FACE}`; f.l.forEach((t, n) => x.fillText(t.trimEnd(), 32 * u, (32 + f.s * 1.45 * n + f.s * 1.04) * u)); } x.font = `500 ${17 * u}px ${Month.FACE}`; i.to.forEach((t, n) => x.fillText(t, w * 0.53 + 25 * u, h - (32 + 37.5 * (2 - n) + 11) * u, w * 0.47 - 57 * u)); }
+    x.restore();
+  }
+  function back() { const i = it(), b = $('backcv'); if (isCal(i) || !R || !b.clientWidth) return; const w = Math.round(b.clientWidth * ratio()), h = Math.round(b.clientHeight * ratio()), x = b.getContext('2d'); b.width = w; b.height = h; x.drawImage(bare(w, h, w, paper(i)), 0, 0); drawBack(x, 0, 0, w, h, i); }
+  const fitMsg = () => { const f = letters(it()); if (f) $('msg').style.setProperty('--fs', f.s); return !!f; };
+  $('msg').oninput = (e) => { const i = it(), was = i.msg; i.msg = e.target.value; if (!fitMsg()) { const n = e.target.selectionStart - (i.msg.length - was.length); i.msg = e.target.value = was; e.target.setSelectionRange(n, n); say('The back is full', 1); setTimeout(() => $('busy').textContent === 'The back is full' && say(''), 1800); } ready(); };
+  all('.to').forEach((e, n) => { e.maxLength = 34; e.oninput = () => { it().to[n] = e.value; ready(); }; e.onkeydown = (k) => { if (k.key === 'Enter' && n < 2) all('.to')[n + 1].focus(); }; });
+
+  // ---- putting the current picture and its settings on screen ----
+  function fill(el, v) { if (v !== undefined) el.value = v; el.style.setProperty('--f', (el.value - el.min) / (el.max - el.min) * 100 + '%'); }
+  const check = (n, v) => { const e = document.querySelector(`input[name=${n}][value="${v}"]`); if (e) e.checked = true; }, TIPS = [0.7, 1, 1.35, 1.8];
+  function names() { const i = it(); $('sizeName').textContent = i.size < 0.85 ? 'Fine' : i.size < 1.25 ? 'Medium' : i.size < 1.6 ? 'Broad' : 'Very broad'; $('storyName').textContent = i.story < 0.3 ? 'Natural' : i.story < 0.65 ? 'Warm' : 'Storybook'; $('tipset').value = TIPS.reduce((a, b) => (Math.abs(b - i.size) < Math.abs(a - i.size) ? b : a)); $('brush').style.setProperty('--k', Math.min(1.7, Math.max(0.5, i.size))); $('paperName').textContent = PAPERS[own(i).paper][0]; }
+  function ready() { const i = it(); $('save').disabled = !(i.photo && i.plan && i.plan.count) && !(!isCal(i) && (i.msg || i.to.join(''))); $('undo').disabled = !i.past.length; $('redo').disabled = !i.ahead.length; const [w, h] = px(i, $('bleed').checked); $('info').textContent = `${w} × ${h} pixels, ${DPI} dpi`; }
+  function size() { const i = it(), [a, b] = sheet(i), c = split(i), tracks = `minmax(0,${PART}fr) minmax(0,${1 - PART}fr)`; card.style.gridTemplateRows = c && stacked(i) ? tracks : ''; card.style.gridTemplateColumns = c && !stacked(i) ? tracks : ''; $('month').hidden = !isCal(i); $('front').classList.toggle('wide', a > b); $('tray').style.setProperty('--ar', a / b); document.body.classList.toggle('tall', !isCal(i) && a < b); }
+  function sync() {
+    const i = it(), c = isCal(i), t = type(); closePart(); files(false); document.body.className = `${kind} ${c ? t : ''}${c && !cal.type ? ' choosing' : ''}`; size(); list();
+    check('kind', kind); check('edge', i.edge); check('sky', skyOf(i)); check('paper', own(i).paper); fill($('size'), i.size); fill($('story'), i.story); fill($('zoom'), i.view.z); names();
+    $('format').replaceChildren(...sizes(i).map(([n], k) => new Option(n, k))); $('format').value = own(i).format; $('typeRow').hidden = $('week').hidden = !c; $('type').value = t; $('start').value = cal.start; $('edgeTray').hidden = filled(i); $('turn').disabled = c && t === 'desk';
+    $('kindName').hidden = c; $('year').hidden = !c; $('year').value = cal.year; $('docName').textContent = i.title; $('rename').hidden = c; card.style.setProperty('--paper', PAPERS[own(i).paper][1]); $('back').style.setProperty('--paper', PAPERS[own(i).paper][1]); $('front').style.setProperty('--paper', PAPERS[own(i).paper][1]);
+    $('drop').hidden = $('tries').hidden = !!i.photo; $('view').hidden = !i.photo || tool !== 'pan'; $('msg').value = i.msg; all('.to').forEach((e, n) => (e.value = i.to[n])); if (!c) fitMsg();
+    say(''); if (now) now.stop(); now = null; clearTimeout(timer); cancelAnimationFrame(anim); ready(); if (!R || (c && !cal.type)) { if (c && !cal.type) mocks(); return; } clearOver(); month(); back(); if (i.photo) { if (!(i.plan && i.key === keyOf(i))) R.draw(...screen(), { blank: true, long: longSide(), paper: paper(i) }); plan(); } else { draw(); tiles(); }
+  }
+  const PEN = $('rename').innerHTML, PLUS = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></svg>';
+  function list() {
+    if ($('list').querySelector('input')) return; const c = kind === 'calendar', rows = (c ? cal.months : cards).map((i, n) => { const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('b'), on = n === at[kind] && !(c && !cal.type); b.type = 'button'; b.className = 'go'; li.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); t.textContent = i.title; if (i.thumb && i.photo) b.append(i.thumb); else b.insertAdjacentHTML('beforeend', `<span class="th">${PLUS}</span>`); b.append(t); b.onclick = () => go(n); li.append(b); if (!c && on) { const p = document.createElement('button'); p.type = 'button'; p.className = 'pen'; p.innerHTML = PEN; p.setAttribute('aria-label', 'Rename ' + i.title); p.onclick = rename; li.append(p); } return li; });
+    if (!c) { const li = document.createElement('li'); li.innerHTML = `<button class="go" type="button"><span class="th">${PLUS}</span><b>Add postcard</b></button>`; li.firstChild.onclick = () => { const p = item('Postcard ' + ++made); p.paper = it().paper; p.format = it().format; cards.push(p); go(cards.length - 1); $('list').lastChild.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }; rows.push(li); }
+    $('list').replaceChildren(...rows);
+  }
+  function go(n) { if (kind === 'calendar' && !cal.type) cal.type = 'wall'; at[kind] = n; sync(); const e = $('list').children[n]; if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  function rename() { const i = it(), li = $('list').children[at.postcard], t = li && li.querySelector('b'); if (isCal(i) || !t) return; const f = document.createElement('input'); f.value = i.title; f.maxLength = 40; f.setAttribute('aria-label', 'Postcard name'); const go = li.firstChild; t.remove(); go.style.flex = 'none'; li.insertBefore(f, go.nextSibling); f.select(); f.focus(); let done = false; const end = (keep) => { if (done) return; done = true; if (keep && f.value.trim()) i.title = f.value.trim(); f.remove(); list(); $('docName').textContent = it().title; }; f.onblur = () => end(true); f.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); }; }
+  $('rename').onclick = rename; all('input[name=kind]').forEach((e) => e.addEventListener('change', () => { kind = e.value; sync(); }));
+  const pickType = (t) => { if ((cal.type === 'desk') !== (t === 'desk')) cal.format = 0; cal.type = t; sync(); }; all('#types button').forEach((b) => (b.onclick = () => pickType(b.dataset.type))); $('type').onchange = (e) => pickType(e.target.value);
 
   async function open(file) {
-    if (!file) return; say('Opening photo');
+    if (!file) return; if (kind === 'calendar' && !cal.type) { cal.type = 'wall'; sync(); } const i = it(); say('Opening photo');
     try {
       const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 3000 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); b.close();
-      st.photo = c; st.mask = document.createElement('canvas'); const q = 1200 / Math.max(c.width, c.height); st.mask.width = Math.round(c.width * q); st.mask.height = Math.round(c.height * q); st.touched = false;
-    } catch (e) { say(/heic|heif/i.test(file.name + file.type) ? 'This browser cannot open HEIC. Use Safari, or save the photo as JPEG.' : 'That file could not be opened. Try a JPEG or PNG photo.'); return; }
-    st.name = (file.name || 'photo').replace(/\.[^.]+$/, ''); st.view = { z: 1, x: 0.5, y: 0.5 }; $('zoom').value = 1; st.upright = st.photo.height > st.photo.width * 1.05; $('drop').hidden = true; $('drop').style.display = 'none'; side.classList.remove('idle'); size(); plan();
+      i.photo = c; i.pid = ++ids; i.mask = document.createElement('canvas'); const q = 1200 / Math.max(c.width, c.height); i.mask.width = Math.round(c.width * q); i.mask.height = Math.round(c.height * q); i.touched = false;
+    } catch (e) { say(/heic|heif/i.test(file.name + file.type) ? 'This browser cannot open HEIC. Use Safari, or save the photo as JPEG.' : 'That file could not be opened. Try a JPEG or PNG photo.', 1); return; }
+    i.name = (file.name || 'photo').replace(/\.[^.]+$/, ''); i.view = { z: 1, x: 0.5, y: 0.5 }; i.parts = []; i.plan = null; i.past.length = i.ahead.length = 0; if (!isCal(i)) i.upright = i.photo.height > i.photo.width * 1.05; if (i === it()) sync();
   }
 
   // ---- overlay: the photo while it moves, the marks while rubbing ----
-  function clearOver() { over.width = cv.width || 10; over.height = cv.height || 10; }
-  function ghost(a) { const [W, H] = grid(), [w] = screen(); if (over.width !== w) { over.width = w; over.height = screen()[1]; } ox.clearRect(0, 0, over.width, over.height); const P = place(W, H), k = over.width / W, f = st.tool === 'pan' || !st.plan ? [k, 0, 0] : R.lastFit; ox.globalAlpha = a; ox.drawImage(st.photo, P[0] * f[0] + f[1], P[1] * f[0] + f[2], P[2] * f[0], P[3] * f[0]); if (st.tool !== 'pan') { ox.globalAlpha = 0.5; ox.drawImage(st.mask, P[0] * f[0] + f[1], P[1] * f[0] + f[2], P[2] * f[0], P[3] * f[0]); } ox.globalAlpha = 1; return { P, f }; }
-  const at = (e) => { const r = over.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * over.width, (e.clientY - r.top) / r.height * over.height]; };
+  function clearOver() { over.width = cv.width || 10; over.height = cv.height || 10; if (peek && sel) peekNow(); }
+  function ghost(a, pan = tool === 'pan') { const i = it(), [W, H] = grid(), [w, h] = screen(); if (over.width !== w) { over.width = w; over.height = h; } ox.clearRect(0, 0, over.width, over.height); const P = place(i, W, H), f = pan || !(i.plan && i.plan.count) ? [over.width / W, 0, 0] : R.lastFit, D = [P[0] * f[0] + f[1], P[1] * f[0] + f[2], P[2] * f[0], P[3] * f[0]]; ox.globalAlpha = a; ox.drawImage(i.photo, ...D); if (!pan) { ox.globalAlpha = 0.5; ox.drawImage(i.mask, ...D); } ox.globalAlpha = 1; return { P, f }; }
+  const spot = (e) => { const r = over.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * over.width, (e.clientY - r.top) / r.height * over.height]; };
   let last = null, moved = false;
-  function ring(p) { ox.lineWidth = 2; ox.strokeStyle = '#2a3052'; ox.beginPath(); ox.arc(p[0], p[1], $('tip').value * over.width / 2, 0, 7); ox.stroke(); ox.strokeStyle = '#fff'; ox.beginPath(); ox.arc(p[0], p[1], $('tip').value * over.width / 2 + 2, 0, 7); ox.stroke(); }
-  function rub(a, b) { const { P, f } = ghost(0.35), k = st.mask.width / P[2], to = (p) => [((p[0] - f[1]) / f[0] - P[0]) * k, ((p[1] - f[2]) / f[0] - P[1]) * k], m = st.mask.getContext('2d'), A = to(a), B = to(b); m.lineCap = 'round'; m.lineWidth = $('tip').value * over.width / f[0] * k; m.strokeStyle = st.tool === 'rub' ? '#ff3b30' : '#00b38a'; m.beginPath(); m.moveTo(A[0], A[1]); m.lineTo(B[0] + 0.01, B[1]); m.stroke(); st.touched = true; ghost(0.35); ring(b); }
-  over.addEventListener('pointerdown', (e) => { if (!st.photo || e.button) return; finishNow(); over.setPointerCapture(e.pointerId); last = at(e); moved = false; card.classList.add('drag'); if (st.tool !== 'pan') { clearTimeout(timer); rub(last, last); } });
-  over.addEventListener('pointermove', (e) => { if (!st.photo) return; const p = at(e); if (!last) { if (st.tool !== 'pan' && st.plan) { cancelAnimationFrame(anim); ghost(0.35); ring(p); } return; } if (st.tool === 'pan') { if (!moved && Math.hypot(p[0] - last[0], p[1] - last[1]) < 4) return; moved = true; const [W, H] = grid(), P = place(W, H), k = W / over.width; st.view.x -= (p[0] - last[0]) * k / P[2]; st.view.y -= (p[1] - last[1]) * k / P[3]; ghost(1); } else rub(last, p); last = p; });
-  const up = () => { if (!last) return; last = null; card.classList.remove('drag'); if (st.tool !== 'pan') later(450); else if (moved) plan(); }; over.addEventListener('pointerup', up); over.addEventListener('pointercancel', up);
-  over.addEventListener('pointerleave', () => { if (!last && st.tool !== 'pan' && st.plan) { clearOver(); draw(); } });
+  function ring(p) { ox.lineWidth = 2; for (const [c, o] of [['#1f2647', 0], ['#fff', 2]]) { ox.strokeStyle = c; ox.beginPath(); ox.arc(p[0], p[1], $('tip').value * over.width / 2 + o, 0, 7); ox.stroke(); } }
+  function rub(a, b) { const i = it(), { P, f } = ghost(0.35), k = i.mask.width / P[2], to = (p) => [((p[0] - f[1]) / f[0] - P[0]) * k, ((p[1] - f[2]) / f[0] - P[1]) * k], m = i.mask.getContext('2d'), A = to(a), B = to(b); m.lineCap = 'round'; m.lineWidth = $('tip').value * over.width / f[0] * k; m.strokeStyle = tool === 'rub' ? '#ff3b30' : '#00b38a'; m.beginPath(); m.moveTo(A[0], A[1]); m.lineTo(B[0] + 0.01, B[1]); m.stroke(); i.touched = true; i.rev = ++ids; ghost(0.35); ring(b); }
+  // ---- undo: the rubbing, the restyled parts and where the photo sits ----
+  function snap(i) { let m = null; if (i.touched) { m = document.createElement('canvas'); m.width = i.mask.width; m.height = i.mask.height; m.getContext('2d').drawImage(i.mask, 0, 0); } return { m, rev: i.rev, seed: i.seed, view: { ...i.view }, parts: i.parts.map((p) => ({ ...p })) }; }
+  function keep() { const i = it(); i.past.push(snap(i)); if (i.past.length > 20) i.past.shift(); i.ahead.length = 0; ready(); }
+  function put(s) { const i = it(), x = i.mask.getContext('2d'); x.clearRect(0, 0, i.mask.width, i.mask.height); if (s.m) x.drawImage(s.m, 0, 0); i.touched = !!s.m; i.rev = s.rev; i.seed = s.seed; i.parts = s.parts; i.view = { ...s.view }; fill($('zoom'), i.view.z); }
+  const step = (from, to) => { const i = it(); if (!i[from].length || last || pinch) return; clearTimeout(timer); burst = 0; closePart(); i[to].push(snap(i)); put(i[from].pop()); ready(); plan(true); }; $('undo').onclick = () => step('past', 'ahead'); $('redo').onclick = () => step('ahead', 'past');
+
+  // ---- zoom: slider, wheel, and two fingers ----
+  let burst = 0, pinch = null; const pts = new Map();
+  function zoomTo(z) { const i = it(); if (!i.photo || last) return; closePart(); if (performance.now() - burst > 700) keep(); burst = performance.now(); cancelAnimationFrame(anim); i.view.z = Math.min(4, Math.max(1, z)); fill($('zoom'), i.view.z); ghost(1, true); later(400); }
+  over.addEventListener('wheel', (e) => { if (!it().photo) return; e.preventDefault(); zoomTo(it().view.z * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.002))); }, { passive: false });
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+  function startPinch() { closePart(); if (last && tool !== 'pan') put(it().past.pop()); else if (!moved) keep(); if (tool !== 'pan') keep(); last = null; moved = false; card.classList.remove('drag'); clearTimeout(timer); pinch = { ...two(), z: it().view.z }; }
+  function movePinch() { const v = it().view, n = two(), [W, H] = grid(), P = place(it(), W, H), k = W / over.width; v.x -= (n.x - pinch.x) * k / P[2]; v.y -= (n.y - pinch.y) * k / P[3]; v.z = Math.min(4, Math.max(1, pinch.z * n.d / pinch.d)); pinch.x = n.x; pinch.y = n.y; fill($('zoom'), v.z); ghost(1, true); }
+  const lift = (e) => { pts.delete(e.pointerId); if (pinch && pts.size < 2) { pinch = null; pts.clear(); plan(true); return true; } return false; };
+  over.addEventListener('pointerdown', (e) => { if (!it().photo || e.button) return; finishNow(); over.setPointerCapture(e.pointerId); pts.set(e.pointerId, spot(e)); if (pts.size === 2) return startPinch(); if (pts.size > 2) return; if (tool !== 'pan') keep(); last = spot(e); moved = false; if (tool !== 'pan') { clearTimeout(timer); rub(last, last); } });
+  over.addEventListener('pointermove', (e) => { const i = it(); if (!i.photo) return; const p = spot(e); if (pts.has(e.pointerId)) pts.set(e.pointerId, p); if (pinch) return movePinch(); if (!last) { if (tool !== 'pan' && i.plan) { cancelAnimationFrame(anim); ghost(0.35); ring(p); } return; } if (tool === 'pan') { if (!moved && Math.hypot(p[0] - last[0], p[1] - last[1]) < 6 * ratio()) return; if (!moved) { closePart(); keep(); card.classList.add('drag'); } moved = true; const [W, H] = grid(), P = place(i, W, H), k = W / over.width; i.view.x -= (p[0] - last[0]) * k / P[2]; i.view.y -= (p[1] - last[1]) * k / P[3]; ghost(1); } else rub(last, p); last = p; });
+  const up = (e) => { if (lift(e) || !last) return; const p = last; last = null; card.classList.remove('drag'); if (tool !== 'pan') later(450); else if (moved) plan(true); else if (e.type === 'pointerup') pickAt(p); }; over.addEventListener('pointerup', up); over.addEventListener('pointercancel', up);
+  over.addEventListener('pointerleave', () => { if (!last && tool !== 'pan' && it().plan) { clearOver(); draw(); } });
+
+  // ---- one part of the painting ----
+  let sel = null, peek = false;
+  const pane = () => { const i = it(), [W, H] = grid(), P = place(i, W, H), f = R.lastFit; return { k: f[0], x: P[0] * f[0] + f[1], y: P[1] * f[0] + f[2], w: P[2] * f[0], h: P[3] * f[0] }; };
+  function pickAt(p) {
+    const i = it(); if (!i.plan || !i.plan.count) return; const f = pane(), u = (p[0] - f.x) / f.w, v = (p[1] - f.y) / f.h, old = [...i.parts].reverse().find((q) => u > q.x && u < q.x + q.w && v > q.y && v < q.y + q.h); if (sel && u > sel.x && u < sel.x + sel.w && v > sel.y && v < sel.y + sel.h) return closePart(); closePart(); if (old) sel = { x: old.x, y: old.y, w: old.w, h: old.h };
+    else { const w = Math.min(1, cv.width * 0.2 / f.w), h = Math.min(1, cv.height * 0.3 / f.h), lo = (o, s, c) => Math.max(0, -o / s + 0.012 * c / s), hi = (o, s, c) => Math.min(1, (c - o) / s - 0.012 * c / s); sel = { w, h, x: Math.max(lo(f.x, f.w, cv.width), Math.min(hi(f.x, f.w, cv.width) - w, u - w / 2)), y: Math.max(lo(f.y, f.h, cv.height), Math.min(hi(f.y, f.h, cv.height) - h, v - h / 2)) }; }
+    showPick(); $('part').hidden = false; placeMenu();
+  }
+  function showPick() { const f = pane(), b = $('pick').style; b.left = (f.x + sel.x * f.w) / cv.width * 100 + '%'; b.top = (f.y + sel.y * f.h) / cv.height * 100 + '%'; b.width = sel.w * f.w / cv.width * 100 + '%'; b.height = sel.h * f.h / cv.height * 100 + '%'; $('pick').hidden = false; }
+  function placeMenu() { const s = $('stage').getBoundingClientRect(), b = $('pick').getBoundingClientRect(), m = $('part'), w = 222, h = m.offsetHeight, left = b.left - s.left - w - 14, right = b.right - s.left + 14, room = right + w < s.width - 8; m.style.left = (left > 8 ? left : room ? right : Math.max(8, s.width - w - 8)) + 'px'; m.style.setProperty('--from', left > 8 ? 'right' : 'left'); m.style.top = Math.max(8, Math.min(s.height - h - 8, b.top - s.top)) + 'px'; }
+  function closePart() { const was = peek; sel = null; peek = false; $('pick').hidden = $('part').hidden = true; label(); if (was) clearOver(); }
+  const label = () => { const b = document.querySelector('[data-do=peek]'); b.setAttribute('aria-pressed', peek); b.querySelector('em').textContent = peek ? 'Show the painting' : 'Show the photo'; };
+  function peekNow() { const f = pane(); ox.save(); ox.beginPath(); ox.roundRect(f.x + sel.x * f.w, f.y + sel.y * f.h, sel.w * f.w, sel.h * f.h, 12 * ratio()); ox.clip(); ox.drawImage(it().photo, f.x, f.y, f.w, f.h); ox.restore(); }
+  all('[data-do]').forEach((b) => (b.onclick = () => {
+    const i = it(), d = b.dataset.do; if (!sel) return; if (d === 'peek') { peek = !peek; label(); return clearOver(); } peek = false; label(); keep();
+    if (d === 'rub') { const m = i.mask.getContext('2d'), W = i.mask.width, H = i.mask.height; m.fillStyle = '#ff3b30'; m.beginPath(); m.roundRect(sel.x * W, sel.y * H, sel.w * W, sel.h * H, Math.min(sel.w * W, sel.h * H) * 0.18); m.fill(); i.touched = true; i.rev = ++ids; closePart(); return plan(true); }
+    const near = (a, c) => Math.abs(a - c) < 1e-6; let p = i.parts.find((q) => near(q.x, sel.x) && near(q.y, sel.y) && near(q.w, sel.w) && near(q.h, sel.h)); if (!p) { p = { ...sel }; i.parts.push(p); if (i.parts.length > 8) i.parts.shift(); }
+    if (d === 'again') p.mix = 1 + Math.floor(Math.random() * 1e6); if (d === 'loose') { p.loose = Math.min(5, (p.loose || 1) * 1.9); p.size = Math.min(2.4, (p.size || 1) * 1.15); } if (d === 'story') p.story = Math.min(0.9, (p.story || 0) + 0.35); if (d === 'thick') p.size = Math.min(2.4, (p.size || 1) * 1.4); plan(true);
+  }));
+  { const h = $('pick').firstElementChild; let s = null; h.addEventListener('pointerdown', (e) => { e.stopPropagation(); h.setPointerCapture(e.pointerId); s = true; }); h.addEventListener('pointermove', (e) => { if (!s || !sel) return; const p = spot(e), f = pane(); sel.w = Math.max(0.04 * cv.width / f.w, Math.min(1 - sel.x, (Math.min(p[0], cv.width) - f.x) / f.w - sel.x)); sel.h = Math.max(0.05 * cv.height / f.h, Math.min(1 - sel.y, (Math.min(p[1], cv.height) - f.y) / f.h - sel.y)); showPick(); }); h.addEventListener('pointerup', () => { s = null; if (sel) placeMenu(); }); h.addEventListener('keydown', (e) => { const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!d || !sel) return; e.preventDefault(); sel.w = Math.max(0.03, Math.min(1 - sel.x, sel.w + d[0] * 0.01)); sel.h = Math.max(0.03, Math.min(1 - sel.y, sel.h + d[1] * 0.01)); showPick(); }); }
+  document.addEventListener('pointerdown', (e) => { if (sel && !e.target.closest('#card,#part')) closePart(); if (!e.target.closest('.save')) files(false); });
+
+  // ---- little paintings: the edge and sky choices, and the three calendars ----
+  let tileT = 0, tileJob = 0, demo = null; const scene = (id) => { const s = SCENES.find((q) => q.id === id), c = s.draw(); return { ...item(''), photo: c, pid: -1 }; };
+  function little(p, edge, to, pap) { if (!tiny) tiny = new PostcardRenderer(document.createElement('canvas')); tiny.load(p); tiny.draw(to.width, to.height, { edge, paper: pap }); to.getContext('2d').drawImage(tiny.cv, 0, 0); }
+  async function tiles() {
+    const id = ++tileJob, i = it(); if (!R || document.body.classList.contains('choosing')) return; const q = i.photo ? i : demo || (demo = scene('lake')), base = JSON.stringify([q.pid, q.view, q.rev, i.size, i.story]), memo = q.memo && q.memo.base === base ? q.memo : (q.memo = { base }), cur = [edgeOf(i), skyOf(i)];
+    for (const [n, edge, sky] of [['island', 'island', cur[1]], ['torn', 'torn', cur[1]], ['full', 'full', cur[1]], ['paper', cur[0], 'paper'], ['painted', cur[0], 'painted']]) {
+      const c = document.querySelector(`[data-tile=${n}]`); if (!c.clientWidth) continue; const wide = c.clientWidth > 120, k = [edge, sky, wide].join(); if (!memo[k]) { const v = { ...q.view }, msg = job(q, wide ? 330 : 280, wide ? 120 : 150, { edge, sky, size: i.size, story: i.story }, false); q.view = v; const p = await run(msg); if (id !== tileJob) return; memo[k] = p; }
+      c.width = c.clientWidth * 2; c.height = c.clientHeight * 2; if (memo[k].count) little(memo[k], edge, c, paper(i));
+    }
+  }
+  let mocked = false; async function mocks() { if (mocked) return; mocked = true; try { for (const c of all('[data-mock]')) { const n = c.dataset.mock, q = scene(n), full = n !== 'lake', k = 420 / Math.max(c.width, c.height); if (n === 'hill') q.view = { z: 1, x: 1, y: 0.5 }; if (n === 'harbour') q.view = { z: 1, x: 0.4, y: 0.5 }; const edge = full ? 'full' : 'island', p = await run(job(q, Math.round(c.width * k), Math.round(c.height * k), { edge, sky: full ? 'painted' : 'paper', size: 1 }, false)); little(p, edge, c, rgb(PAPERS[1][1])); c.classList.add('in'); } } catch (e) { mocked = false; } }
 
   // ---- controls ----
   const choose = () => $('file').click(); $('drop').onclick = choose; $('new').onclick = choose; $('file').onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
-  for (const n of ['edge', 'sky']) document.querySelectorAll(`input[name=${n}]`).forEach((i) => i.addEventListener('change', plan));
-  $('size').oninput = $('story').oninput = () => later(); $('again').onclick = () => { st.seed = (st.seed * 31 + 17) % 9973; plan(); };
-  $('zoom').oninput = (e) => { if (!st.photo) return; finishNow(); st.view.z = +e.target.value; ghost(1); later(400); };
-  document.querySelectorAll('input[name=tool]').forEach((i) => i.addEventListener('change', () => { st.tool = pickOf('tool'); card.className = st.tool === 'pan' ? 'pan' : 'brush'; $('zoomRow').hidden = st.tool !== 'pan'; $('brushRow').hidden = st.tool === 'pan'; if (st.plan) { clearOver(); finishNow(); } }));
-  $('clear').onclick = () => { if (!st.touched) return; st.mask.getContext('2d').clearRect(0, 0, st.mask.width, st.mask.height); st.touched = false; plan(); };
-  $('format').onchange = () => { size(); plan(); }; $('turn').onclick = () => { st.upright = !st.upright; size(); plan(); }; $('bleed').onchange = size;
+  for (const n of ['edge', 'sky']) all(`input[name=${n}]`).forEach((e) => e.addEventListener('change', () => { closePart(); it()[n] = e.value; plan(); if (!it().photo) tiles(); }));
+  $('size').oninput = (e) => { fill(e.target); it().size = +e.target.value; names(); later(); }; $('story').oninput = (e) => { fill(e.target); it().story = +e.target.value; names(); later(); }; $('tipset').onchange = (e) => { it().size = +e.target.value; fill($('size'), it().size); names(); later(60); }; $('tip').oninput = (e) => fill(e.target);
+  $('again').onclick = () => { const i = it(); if (!i.photo) return; closePart(); keep(); i.seed = (i.seed * 31 + 17) % 9973; plan(); }; $('zoom').oninput = (e) => zoomTo(+e.target.value); all('#view [data-by]').forEach((b) => (b.onclick = () => zoomTo(it().view.z + +b.dataset.by)));
+  all('input[name=tool]').forEach((e) => e.addEventListener('change', () => { tool = e.value; closePart(); card.className = tool === 'pan' ? 'pan' : 'brush'; $('view').hidden = tool !== 'pan' || !it().photo; $('paint').hidden = tool !== 'pan'; $('rubbing').hidden = tool === 'pan'; if (it().plan) { clearOver(); finishNow(); } }));
+  $('clear').onclick = () => { const i = it(); if (!i.touched) return; keep(); i.mask.getContext('2d').clearRect(0, 0, i.mask.width, i.mask.height); i.touched = false; i.rev = ++ids; plan(true); };
+  for (let y = first.getFullYear() - 1; y < first.getFullYear() + 6; y++) $('year').add(new Option('Calendar ' + y, y));
+  $('year').onchange = (e) => { cal.year = +e.target.value; month(); }; $('start').onchange = (e) => { cal.start = +e.target.value; month(); }; $('format').onchange = (e) => { own().format = +e.target.value; sync(); }; $('turn').onclick = () => { own().upright = !own().upright; sync(); }; $('bleed').onchange = ready;
+  PAPERS.forEach(([n, c], k) => { const l = document.createElement('label'); if (k === 1) l.className = 'w'; l.title = n; l.style.setProperty('--c', c); l.innerHTML = `<input type="radio" name="paper" value="${k}" aria-label="${n}"><span></span>`; l.firstChild.addEventListener('change', () => { own().paper = k; for (const e of ['card', 'back', 'front']) $(e).style.setProperty('--paper', c); names(); month(); back(); if (R) finishNow(); tiles(); }); $('papers').append(l); });
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !/^(radio|checkbox|range)$/.test(e.target.type);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { files(false); return closePart(); } if ($('keep').open || typing(e) || document.body.classList.contains('choosing')) return; const k = e.key.toLowerCase(); if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return $(e.shiftKey ? 'redo' : 'undo').click(); } if (!it().photo || e.metaKey || e.ctrlKey || e.altKey) return; const t = { v: 'pan', e: 'rub', b: 'back' }[k]; if (t) document.querySelector(`input[name=tool][value=${t}]`).click(); else if (k === '[' || k === ']') { $('tip').value = +$('tip').value + (k === ']' ? 0.01 : -0.01); fill($('tip')); } });
   let depth = 0; addEventListener('dragenter', (e) => { e.preventDefault(); depth++; document.body.classList.add('over'); }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('over'); } }); addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); depth = 0; document.body.classList.remove('over'); open([...e.dataTransfer.files].find((f) => f.type.startsWith('image/')) || e.dataTransfer.files[0]); });
-  addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith('image/')); if (f) open(f); });
-  let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { if (st.plan) { clearOver(); finishNow(); } else if (!st.photo) draw(); }, 150); });
+  addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
+  let rs = 0; new ResizeObserver(() => { clearTimeout(rs); rs = setTimeout(() => { if (!R || document.body.classList.contains('choosing')) return; month(); back(); clearOver(); finishNow(); if (sel) { showPick(); placeMenu(); } }, 120); }).observe($('stage'));
 
-  // ---- a PNG that knows its printed size ----
+  // ---- downloads ----
+  // a PNG that knows its printed size
   async function stamp(blob) { const b = new Uint8Array(await blob.arrayBuffer()), c = new Uint8Array(21), v = new DataView(c.buffer), ppm = Math.round(DPI / 0.0254); v.setUint32(0, 9); c.set([112, 72, 89, 115], 4); v.setUint32(8, ppm); v.setUint32(12, ppm); c[16] = 1; let r = -1; for (let i = 4; i < 17; i++) { r ^= c[i]; for (let k = 0; k < 8; k++) r = (r >>> 1) ^ (r & 1 ? 0xedb88320 : 0); } v.setUint32(17, ~r >>> 0); return new Blob([b.subarray(0, 33), c, b.subarray(33)], { type: 'image/png' }); }
-  async function makeCard() { const bleed = $('bleed').checked, [w, h] = px(bleed), c = document.createElement('canvas'), r = new PostcardRenderer(c); try { r.load(st.plan); r.draw(w, h, { edge: st.edge, bleed: bleed ? Math.round(3 / 25.4 * DPI) : 0 }); const b = await new Promise((f) => c.toBlob(f, 'image/png')); if (!b) throw new Error('the picture was too large for this browser'); return await stamp(b); } finally { r.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
+  const blobOf = async (c, t, q) => { const b = await new Promise((f) => c.toBlob(f, t, q)); if (!b) throw new Error('the picture was too large for this browser'); return b; };
+  // one finished sheet. B is the bleed, which runs round the outside but not between the painting and the dates
+  async function front(i, bleed) {
+    const p = await planned(i); if (!p.count) throw new Error('there is nothing painted in ' + i.title); if (isCal(i)) await Month.ready(); const [w, h] = px(i, bleed), B = bleed ? Math.round(3 / 25.4 * DPI) : 0, c = document.createElement('canvas'), x = c.getContext('2d'), r = new PostcardRenderer(document.createElement('canvas')); c.width = w; c.height = h;
+    try {
+      r.load(p); const o = { edge: edgeOf(i), bleed: B, paper: paper(i), long: Math.max(w, h) - 2 * B }; if (!split(i)) { r.draw(w, h, o); x.drawImage(r.cv, 0, 0); if (isCal(i)) setMonth(x, B, B, w - 2 * B, h - 2 * B, i); return c; }
+      const top = stacked(i), pw = top ? w - 2 * B : Math.round((w - 2 * B) * PART), ph = top ? Math.round((h - 2 * B) * PART) : h - 2 * B; r.draw(pw + 2 * B, ph + 2 * B, o); x.drawImage(r.cv, 0, 0); const X = top ? 0 : B + pw, Y = top ? B + ph : 0; r.draw(w - X, h - Y, { blank: true, long: o.long, paper: o.paper }); x.drawImage(r.cv, X, Y); setMonth(x, top ? B : X, top ? Y : B, w - B - (top ? B : X), h - B - (top ? Y : B), i); return c;
+    } finally { r.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  }
+  async function reverse(i, bleed) { await Promise.all([Month.ready(), stampOk]); const [a, b] = px(i, bleed), w = Math.max(a, b), h = Math.min(a, b), B = bleed ? Math.round(3 / 25.4 * DPI) : 0, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.drawImage(bare(w, h, w - 2 * B, paper(i)), 0, 0); drawBack(x, B, B, w - 2 * B, h - 2 * B, i, true); return c; }
+  // a small PDF writer: one picture to a page, at its printed size
+  async function pdf(makers, bleed) {
+    const enc = new TextEncoder(), out = [], at = []; let n = 0; const add = (b) => { b = typeof b === 'string' ? enc.encode(b) : b; out.push(b); n += b.length; }, obj = (k, ...b) => { at[k] = n; add(`${k} 0 obj\n`); b.forEach(add); add('\nendobj\n'); }, kids = []; add('%PDF-1.4\n%\u00e2\u00e3\n'); let k = 3; const m = bleed ? 3 / 25.4 * 72 : 0;
+    for (let q = 0; q < makers.length; q++) { say(`Painting page ${q + 1} of ${makers.length} at print size`); const c = await makers[q](), j = new Uint8Array(await (await blobOf(c, 'image/jpeg', 0.94)).arrayBuffer()), w = +(c.width / DPI * 72).toFixed(2), h = +(c.height / DPI * 72).toFixed(2), s = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`; obj(k, `<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`, j, '\nendstream'); obj(k + 1, `<</Length ${s.length}>>\nstream\n${s}\nendstream`); obj(k + 2, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/TrimBox[${[m, m, w - m, h - m].map((v) => +v.toFixed(2)).join(' ')}]/Resources<</XObject<</I ${k} 0 R>>>>/Contents ${k + 1} 0 R>>`); kids.push(k + 2 + ' 0 R'); c.width = c.height = 1; k += 3; }
+    obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, `<</Type/Pages/Kids[${kids.join(' ')}]/Count ${kids.length}>>`); const x = n; add(`xref\n0 ${k}\n0000000000 65535 f \n`); for (let q = 1; q < k; q++) add(String(at[q]).padStart(10, '0') + ' 00000 n \n'); add(`trailer\n<</Size ${k}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`); return new Blob(out, { type: 'application/pdf' });
+  }
+  const png = async (c) => stamp(await blobOf(c, 'image/png')), slug = (t) => t.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'postcard';
+  function choices() {
+    const i = it(), b = $('bleed').checked, painted = i.photo && i.plan && i.plan.count, o = []; if (isCal(i)) { const m = cal.months.filter((q) => q.photo); o.push([`${i.title} page`, 'PNG', `${slug(i.title)}-${cal.year}.png`, async () => png(await front(i, b))]); if (m.length > 1) o.push([`All ${m.length} painted months`, 'PDF', `calendar-${cal.year}.pdf`, () => pdf(m.map((q) => () => front(q, b)), b)]); return o; }
+    if (painted) o.push(['Front', 'PNG', slug(i.title) + '-front.png', async () => png(await front(i, b))]); o.push(['Back', 'PNG', slug(i.title) + '-back.png', async () => png(await reverse(i, b))]); if (painted) o.push(['Front and back', 'PDF', slug(i.title) + '.pdf', () => pdf([() => front(i, b), () => reverse(i, b)], b)]);
+    const m = cards.filter((q) => q.photo); if (m.length > 1) o.push([`All ${m.length} postcards`, 'PDF', 'postcards.pdf', () => pdf(m.flatMap((q) => [() => front(q, b), () => reverse(q, b)]), b)]); return o;
+  }
+  function files(on) { $('files').hidden = !on; $('save').setAttribute('aria-expanded', !!on); if (on) $('opts').replaceChildren(...choices().map(([t, k], n) => { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.textContent = t; s.textContent = k; b.append(s); b.onclick = () => give(choices()[n]); return b; })); }
+  $('save').onclick = () => files($('files').hidden);
   // On claude.ai plain downloads are blocked. Use its own save where offered, otherwise show the picture to save by hand.
   const hosted = !!(window.claude && window.claude.use), saver = hosted ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : null; let shown = '';
   async function hand(blob, filename) {
-    const d = await Promise.race([saver, new Promise((r) => setTimeout(r, 4000, null))]);
-    if (d) try { await d.save({ filename, data: blob }); return; } catch (e) { if (/declin|cancel|denied|abort/i.test((e.code || '') + ' ' + (e.name || '') + ' ' + e.message)) return; }
-    if (shown) URL.revokeObjectURL(shown); shown = URL.createObjectURL(blob); $('keepImg').src = shown; $('keep').showModal();
+    const d = await Promise.race([saver, new Promise((r) => setTimeout(r, 4000, null))]); if (d) try { await d.save({ filename, data: blob }); return; } catch (e) { if (/declin|cancel|denied|abort/i.test((e.code || '') + ' ' + (e.name || '') + ' ' + e.message)) return; }
+    if (blob.type !== 'image/png') throw new Error('PDFs cannot be saved from here. Choose a PNG instead.'); if (shown) URL.revokeObjectURL(shown); shown = URL.createObjectURL(blob); $('keepImg').src = shown; $('keep').showModal();
   }
   $('keepX').onclick = () => $('keep').close();
-  $('save').onclick = async () => { if (!st.plan) return; $('save').disabled = true; say('Painting at print size'); await new Promise((r) => setTimeout(r, 40)); try { const blob = await makeCard(), name = `${st.name}-painted.png`; if (hosted) { await hand(blob, name); say(''); $('save').disabled = false; return; } const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); say(''); } catch (e) { say('Could not save: ' + e.message); } $('save').disabled = false; };
+  async function give([, , name, make]) { files(false); $('save').disabled = true; say('Painting at print size'); await new Promise((r) => setTimeout(r, 40)); try { const blob = await make(); if (hosted) await hand(blob, name); else { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); } say(''); } catch (e) { say('Could not save: ' + e.message, 1); } ready(); }
 
-  size(); try { R = new PostcardRenderer(cv); draw(); } catch (e) { say(e.message); $('drop').disabled = true; }
-  window.postcards = { open, makeCard, state: st };
+  if (new URLSearchParams(location.search).get('make') === 'calendar') kind = 'calendar'; fill($('tip'));
+  setTimeout(() => SCENES.forEach((s) => { const src = s.draw(), b = document.createElement('button'), c = document.createElement('canvas'); c.width = 162; c.height = 108; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, 162, 108); b.type = 'button'; b.setAttribute('aria-label', 'Try the picture: ' + s.name); b.append(c); b.onclick = () => src.toBlob((f) => open(new File([f], s.name.toLowerCase().replace(/ /g, '-') + '.png', { type: 'image/png' }))); $('tries').append(b); }), 60);
+  try { R = new PostcardRenderer(cv); } catch (e) { say(e.message, 1); $('drop').disabled = true; }
+  sync(); Month.ready().then(() => { month(); if (kind === 'postcard') fitMsg(); }); stampOk.then(back);
+  window.keepsake = { open, front, reverse, pdf, cards, cal, it, choices };
 })();

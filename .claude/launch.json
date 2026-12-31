@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "painted-postcards",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--input-type=module",
+        "-e",
+        "import http from 'node:http'; import fs from 'node:fs'; const pages = { '/': 'index', '/studio': 'studio' }; http.createServer(async (q, s) => { const page = pages[q.url.split('?')[0]]; if (!page) return s.writeHead(404).end('Not found'); try { await import('./build.mjs?' + Date.now()); s.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(fs.readFileSync('public/' + page + '.html')); } catch (e) { console.error(e); s.writeHead(500).end(String(e)); } }).listen(4191, '127.0.0.1', () => console.log('http://localhost:4191'));"
+      ],
+      "port": 4191
+    }
+  ]
+}

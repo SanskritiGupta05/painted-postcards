@@ -1,12 +1,17 @@
-# Painted Postcards
+# Keepsake
 
-Turns a photo into a storybook illustration made of brushstrokes on cream paper, ready to print as a postcard.
+Turns photos into storybook illustrations made of brushstrokes, ready to print as postcards or a calendar.
 
 Everything runs in the browser with WebGL2. Photos are never uploaded.
 
 ## Use
 
-Drop in a photo, adjust the edge, sky, brush and colour, rub out anything you don't want, and download a 300 dpi PNG (6×4, A6, 7×5, square or A4, with optional 3 mm bleed).
+Pick **Postcards** or **Calendar**, drop in a photo, and adjust the paper, brush, edge and sky. Click any part of a painting to repaint it, rub it out, or restyle it. Undo works for each picture separately.
+
+- **Postcards** have a front and a back, with room for a message and an address.
+- **Calendars** come in three types: a wall page, a full picture with the dates on it, or small desk cards. Each month holds its own photo.
+
+Download a 300 dpi PNG, or a PDF of a whole postcard or all your painted months, with optional 3 mm bleed. There are no accounts and nothing is saved, so download before you leave the page.
 
 ## Build
 
@@ -16,7 +21,11 @@ Needs Node, and nothing to install:
 node build.mjs
 ```
 
-This writes `public/index.html` (the site) and `painted-postcards.html` (the same page, to open offline).
+This writes:
+
+- `public/index.html`: the landing page
+- `public/studio.html`: the studio, served at `/studio`
+- `painted-postcards.html`: the studio again, to open offline
 
 ## How it works
 
@@ -24,7 +33,12 @@ This writes `public/index.html` (the site) and `painted-postcards.html` (the sam
 |---|---|
 | `src/plan.js` | reads the photo: colours, direction of shapes, sky, and where each stroke goes |
 | `src/render.js` | paints the strokes on paper with WebGL2 |
-| `src/app.js`, `src/page.html` | the page and its controls |
+| `src/month.js` | the dates for the three calendar types |
+| `src/app.js`, `src/page.html` | the studio and its controls |
+| `src/landing.html`, `src/landing.js` | the landing page and its painting animation |
+| `src/scenes.js` | the three example pictures, drawn in code |
+| `src/logo.svg` | the logo and tab icon |
+| `src/wordmark.svg` | the Keepsake wordmark |
 | `test/shoot.mjs` | paints a folder of test photos in headless Chrome |
 
 ## Credits

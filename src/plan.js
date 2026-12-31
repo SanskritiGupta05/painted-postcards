@@ -5,7 +5,7 @@ function planPainting(job) {
   const { W, H, rgba, erase } = job, o = job.opts, N = W * H, L = Math.max(W, H);
   const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  let s0 = (o.seed || 7) >>> 0;
+  let s0 = (o.mix || o.seed || 7) >>> 0; // mix reshuffles the strokes but keeps the outline
   const rnd = () => { s0 = (s0 + 0x6d2b79f5) | 0; let t = Math.imul(s0 ^ (s0 >>> 15), 1 | s0); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 0.86;
   const h2 = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -120,7 +120,7 @@ function planPainting(job) {
 
   // ---- 5. strokes, from broad to small. Smaller ones only where the picture still needs them ----
   const cv = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) cv[i] = K3[i] * 0.9;
-  const size = o.size * L, out = []; let count = 0;
+  const size = o.size * L, out = [], marks = []; let count = 0;
   const layers = [
     { w: 0.03, l: 0.13, T: 0, ref: K3, ang: angB, tol: 0.17, keep: 1, br: [0, 0, 1, 2] },
     { w: 0.0165, l: 0.075, T: 0.05, ref: K3, ang: angB, tol: 0.13, keep: 0.6, br: [0, 1, 1, 2] },
@@ -164,10 +164,25 @@ function planPainting(job) {
       // keep a rough copy of the canvas, so the next layer knows what is missing
       const n = Math.ceil(el), hw = wd * 0.42; for (let k = 0; k <= n; k++) { const t = k / n, X = x0 * (1 - t) * (1 - t) + 2 * mx * t * (1 - t) + x2 * t * t, Yy = y0 * (1 - t) * (1 - t) + 2 * my * t * (1 - t) + y2 * t * t; for (let d = -hw; d <= hw; d++) { const xi = Math.round(X + px * d), yi = Math.round(Yy + py * d); if (xi >= 0 && yi >= 0 && xi < W && yi < H) { const i = (yi * W + xi) * 3; cv[i] = C[0]; cv[i + 1] = C[1]; cv[i + 2] = C[2]; } } }
     }
+    marks.push(count);
   });
 
   // ---- 6. underpainting, a little darker, ending just inside the brush ends ----
   const under = new Uint8ClampedArray(N * 4), lip = 10 * u; let x0 = W, x1 = 0, y0 = H, y1 = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, ok = land[i] && inside[i] > (o.edge === 'full' ? -1 : lip); for (let k = 0; k < 3; k++) under[i * 4 + k] = K3[i * 3 + k] * 236; under[i * 4 + 3] = ok ? 255 : 0; if (land[i] && inside[i] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
-  return { strokes: new Float32Array(out), count, under, box: x1 > x0 ? [x0, y0, x1, y1] : [0, 0, W, H], skyShare, W, H };
+  return { strokes: new Float32Array(out), count, layerEnds: marks, under, box: x1 > x0 ? [x0, y0, x1, y1] : [0, 0, W, H], skyShare, W, H };
+}
+
+// The same, with some parts painted differently. Each part is a box in planning units plus its own options:
+// the whole picture is planned again that way, and only the strokes that belong to the box are swapped in.
+function paintParts(job) {
+  let a = planPainting(job);
+  for (const { box: [x0, y0, x1, y1], opts } of job.parts || []) {
+    if (!a.count) break; const b = planPainting({ ...job, opts: { ...job.opts, ...opts } }), out = [], ends = [];
+    const put = (p, li, want) => { for (let i = li ? p.layerEnds[li - 1] : 0; i < p.layerEnds[li]; i++) { const o = i * 12, s = p.strokes, x = (s[o] + s[o + 2]) / 2, y = (s[o + 1] + s[o + 3]) / 2; if ((x >= x0 && x < x1 && y >= y0 && y < y1) === want) for (let k = 0; k < 12; k++) out.push(s[o + k]); } };
+    for (let li = 0; li < a.layerEnds.length; li++) { put(a, li, false); put(b, li, true); ends.push(out.length / 12); }
+    for (let y = Math.max(0, Math.round(y0)); y < Math.min(a.H, y1); y++) { const l = Math.max(0, Math.round(x0)), r = Math.min(a.W, Math.round(x1)); if (r > l) a.under.set(b.under.subarray((y * a.W + l) * 4, (y * a.W + r) * 4), (y * a.W + l) * 4); }
+    a = { ...a, strokes: new Float32Array(out), count: out.length / 12, layerEnds: ends };
+  }
+  return a;
 }

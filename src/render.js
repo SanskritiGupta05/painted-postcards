@@ -57,17 +57,17 @@ void main(){vec2 px=uv*uRes;ivec2 b=ivec2(floor(px)*uSS);int n=int(uSS+.5),k=max
       const P = this.plan, cw = w - bleed * 2, ch = h - bleed * 2; if (edge === 'full') { const s = Math.max(w / P.W, h / P.H); return [s, (w - P.W * s) / 2, (h - P.H * s) / 2]; }
       const m = 0.065 * Math.min(cw, ch), [x0, y0, x1, y1] = P.box, base = cw / P.W, s = edge === 'torn' ? base : Math.min((cw - m * 2) / (x1 - x0), (ch - m * 2) / (y1 - y0), base * 1.3); return [s, w / 2 - (x0 + x1) / 2 * s, h / 2 - (y0 + y1) / 2 * s];
     }
-    draw(w, h, { ss = 2, share = 1, bleed = 0, edge = 'island', paper = [0.945, 0.918, 0.859] } = {}) {
+    draw(w, h, { ss = 2, share = 1, bleed = 0, edge = 'island', paper = [0.945, 0.918, 0.859], under = true, long = 0, blank = false } = {}) {
       const gl = this.gl, W = w * ss, H = h * ss; if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
       if (this.tw !== W || this.th !== H) { if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteTexture(this.tC); gl.deleteTexture(this.tH); } this.tw = W; this.th = H; this.tC = this.tex(W, H, gl.RGBA8, gl.RGBA, gl.NEAREST); this.tH = this.tex(W, H, gl.RG8, gl.RG, gl.NEAREST); this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tC, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.tH, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      if (this.plan) {
+      if (this.plan && !blank) {
         const f = this.fit(w, h, bleed, edge); this.lastFit = f; gl.activeTexture(gl.TEXTURE0);
-        if (share > 0.12) { gl.useProgram(this.pU.p); gl.bindVertexArray(this.vE); gl.bindTexture(gl.TEXTURE_2D, this.under); gl.uniform1i(this.pU.uTex, 0); gl.uniform3fv(this.pU.uFit, f); gl.uniform2f(this.pU.uCard, w, h); gl.uniform2f(this.pU.uSize, this.plan.W, this.plan.H); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+        if (under && share > 0.12) { gl.useProgram(this.pU.p); gl.bindVertexArray(this.vE); gl.bindTexture(gl.TEXTURE_2D, this.under); gl.uniform1i(this.pU.uTex, 0); gl.uniform3fv(this.pU.uFit, f); gl.uniform2f(this.pU.uCard, w, h); gl.uniform2f(this.pU.uSize, this.plan.W, this.plan.H); gl.drawArrays(gl.TRIANGLES, 0, 3); }
         gl.useProgram(this.pS.p); gl.bindVertexArray(this.vS); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush); gl.uniform1i(this.pS.uBrush, 0); gl.uniform3fv(this.pS.uFit, f); gl.uniform2f(this.pS.uCard, w, h); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 18, Math.floor(this.plan.count * share));
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(this.pP.p); gl.bindVertexArray(this.vE); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tC); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tH); gl.uniform1i(this.pP.uC, 0); gl.uniform1i(this.pP.uH, 1);
-      gl.uniform2f(this.pP.uRes, w, h); gl.uniform1f(this.pP.uSS, ss); gl.uniform1f(this.pP.uRelief, 0.2); gl.uniform1f(this.pP.uUnit, Math.max(w, h) / 1300); gl.uniform3fv(this.pP.uPaper, paper); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform2f(this.pP.uRes, w, h); gl.uniform1f(this.pP.uSS, ss); gl.uniform1f(this.pP.uRelief, 0.2); gl.uniform1f(this.pP.uUnit, (long || Math.max(w, h)) / 1300); gl.uniform3fv(this.pP.uPaper, paper); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
       const e = gl.getError(); if (e) throw new Error('WebGL error ' + e);
     }
   }
