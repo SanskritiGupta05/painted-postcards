@@ -89,7 +89,7 @@
   }
   const hot = (part) => { for (const e of $('words').children) e.classList.toggle('hot', e.dataset.part === part); }, wordAt = (p) => { if (type() !== 'full' || !isCal()) return null; const u = p[0] / over.width, v = p[1] / over.height, s = spots.find((q) => u > q.x && u < q.r && v > q.y && v < q.b); return s ? s.part : null; };
   let from = null; function openInk(part, key) { closePart(); quoteBox(false); aim = part; from = key; for (const e of $('words').children) e.classList.toggle('on', e.dataset.part === part); inkSync(); $('ink').hidden = true; void $('ink').offsetWidth; $('ink').hidden = false; placeInk(); if (key) ($('oneInk').querySelector(':checked') || $('oneInk').querySelector('input')).focus(); }
-  function closeInk() { if (!aim) return; aim = null; $('ink').hidden = true; for (const e of $('words').children) e.classList.remove('on'); if (from && from.isConnected && $('ink').contains(document.activeElement)) from.focus(); from = null; }
+  function closeInk() { if (!aim) return; if (dye.at && $('ink').contains(dye.at)) dye.close(); aim = null; $('ink').hidden = true; for (const e of $('words').children) e.classList.remove('on'); if (from && from.isConnected && $('ink').contains(document.activeElement)) from.focus(); from = null; }
   function placeInk() { const q = spots.filter((s) => s.part === aim), m = $('ink'); if (!q.length) return closeInk(); const s = $('stage').getBoundingClientRect(), b = $('month').getBoundingClientRect(), lo = (k) => Math.min(...q.map((e) => e[k])), hi = (k) => Math.max(...q.map((e) => e[k])), x = b.left - s.left + (lo('x') + hi('r')) / 2 * b.width - m.offsetWidth / 2, up = b.top - s.top + lo('y') * b.height - m.offsetHeight - 10, down = b.top - s.top + hi('b') * b.height + 10, above = up >= 8 || down + m.offsetHeight > s.height - 8; m.style.left = Math.max(8, Math.min(s.width - m.offsetWidth - 8, x)) + 'px'; m.style.top = Math.max(8, above ? up : down) + 'px'; m.style.setProperty('--from', above ? 'bottom' : 'top'); }
 
   // ---- the back of a postcard ----
@@ -194,7 +194,7 @@
     if (d === 'again') p.mix = 1 + Math.floor(Math.random() * 1e6); if (d === 'loose') { p.loose = Math.min(5, (p.loose || 1) * 1.9); p.size = Math.min(2.4, (p.size || 1) * 1.15); } if (d === 'story') p.story = Math.min(0.9, (p.story || 0) + 0.35); if (d === 'thick') p.size = Math.min(2.4, (p.size || 1) * 1.4); plan(true);
   }));
   { const h = $('pick').firstElementChild; let s = null; h.addEventListener('pointerdown', (e) => { e.stopPropagation(); h.setPointerCapture(e.pointerId); s = true; }); h.addEventListener('pointermove', (e) => { if (!s || !sel) return; const p = spot(e), f = pane(); sel.w = Math.max(0.04 * cv.width / f.w, Math.min(1 - sel.x, (Math.min(p[0], cv.width) - f.x) / f.w - sel.x)); sel.h = Math.max(0.05 * cv.height / f.h, Math.min(1 - sel.y, (Math.min(p[1], cv.height) - f.y) / f.h - sel.y)); showPick(); }); h.addEventListener('pointerup', () => { s = null; if (sel) placeMenu(); }); h.addEventListener('keydown', (e) => { const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!d || !sel) return; e.preventDefault(); sel.w = Math.max(0.03, Math.min(1 - sel.x, sel.w + d[0] * 0.01)); sel.h = Math.max(0.03, Math.min(1 - sel.y, sel.h + d[1] * 0.01)); showPick(); }); }
-  document.addEventListener('pointerdown', (e) => { if (aim && !e.target.closest('#ink')) closeInk(); if (sel && !e.target.closest('#card,#part')) closePart(); if (!e.target.closest('.save')) files(false); });
+  document.addEventListener('pointerdown', (e) => { if (aim && !e.target.closest('#ink,#dye')) closeInk(); if (sel && !e.target.closest('#card,#part')) closePart(); if (!e.target.closest('.save')) files(false); });
 
   // ---- little paintings: the edge and sky choices, and the three calendars ----
   let tileT = 0, tileJob = 0, demo = null; const scene = (id) => { const s = SCENES.find((q) => q.id === id), c = s.draw(); return { ...item(''), photo: c, pid: -1 }; };
@@ -224,12 +224,15 @@
   let mocked = false; async function mocks() { if (mocked) return; mocked = true; try { for (const c of all('[data-mock]')) { const n = c.dataset.mock, q = scene(n), full = n !== 'lake', k = 420 / Math.max(c.width, c.height); if (n === 'hill') q.view = { z: 1, x: 1, y: 0.5 }; if (n === 'harbour') q.view = { z: 1, x: 0.4, y: 0.5 }; const edge = full ? 'full' : 'island', p = await run(job(q, Math.round(c.width * k), Math.round(c.height * k), { edge, sky: full ? 'painted' : 'paper', size: 1 }, false)); little(p, edge, c, rgb(PAPERS[1][1])); const done = document.createElement('canvas'); done.width = c.width; done.height = c.height; done.getContext('2d').drawImage(c, 0, 0); finished.set(c, { p, edge, done }); c.classList.add('in'); } } catch (e) { mocked = false; } }
 
   // ---- quotes: one for a month, the same for all, or a different one each month ----
-  const QUOTES = ['Start where you are.', 'Small steps still move you forward.', 'Do it with heart.', 'Make room for joy.', 'Bloom at your own pace.', 'Let the light in.', 'Rest is part of the work.', 'Collect moments, not things.', 'Progress, not perfection.', 'Be kind to yourself today.', 'Keep going, you are closer than you think.', 'Look how far you have come.'];
-  const LIMIT = 90; function quoteSync(typed) { const i = it(), q = i.quote || ''; $('quoteGo').textContent = q || 'Add a quote'; $('quoteGo').classList.toggle('set', !!q); if (!typed) $('quoteText').value = q; $('quoteLeft').textContent = `${$('quoteText').value.length}/${LIMIT}`; $('quoteT').textContent = `Quote for ${$('quoteAll').checked ? 'every month' : i.title}`; $('quoteOff').disabled = !q; [...$('quotes').children].forEach((b) => b.setAttribute('aria-pressed', b.textContent === q)); }
-  function quoteSet(q, typed) { q = q.replace(/\s+/g, ' ').slice(0, LIMIT); for (const i of $('quoteAll').checked ? cal.months : [it()]) i.quote = q.trim(); quoteSync(typed); month(); }
+  const QUOTES = ['Start where you are.', 'Small steps still move you forward.', 'Do it with heart.', 'Make room for joy.', 'Bloom at your own pace.', 'Let the light in.', 'Rest is part of the work.', 'Collect moments, not things.', 'Progress, not perfection.', 'Be kind to yourself today.', 'Keep going, you are closer than you think.', 'Look how far you have come.'].map((q) => `“${q}”`);
+  const LIMIT = 90; function quoteSync(typed) { const i = it(), q = i.quote || ''; $('quoteSays').textContent = q || 'Add a quote'; $('quoteFor').textContent = !q ? '' : cal.months.every((m) => m.quote === q) ? 'Every month' : i.title; $('quoteGo').classList.toggle('set', !!q); if (!typed) $('quoteText').value = q; $('quoteLeft').textContent = `${$('quoteText').value.length}/${LIMIT}`; $('quoteT').textContent = `Quote for ${$('quoteAll').checked ? 'every month' : i.title}`; $('quoteOff').disabled = !q; [...$('quotes').children].forEach((b) => b.setAttribute('aria-pressed', b.textContent === q)); }
+  function quoteSet(q, typed) { q = q.replace(/\s+/g, ' ').slice(0, LIMIT); if (/^[\s"“”]*$/.test(q)) q = ''; for (const i of $('quoteAll').checked ? cal.months : [it()]) i.quote = q.trim(); quoteSync(typed); month(); }
   function quoteBox(on) { if (on === !$('quoteBox').hidden) return; $('quoteBox').hidden = !on; $('quoteGo').setAttribute('aria-expanded', on); if (on) { closeInk(); closePart(); files(false); quoteSync(); } }
   $('quotes').append(...QUOTES.map((q) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = q; b.onclick = () => quoteSet(q); return b; }));
-  $('quoteGo').onclick = () => quoteBox($('quoteBox').hidden); $('quoteX').onclick = () => { quoteBox(false); $('quoteGo').focus(); }; $('quoteText').maxLength = LIMIT; $('quoteText').oninput = (e) => quoteSet(e.target.value, true); $('quoteText').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('quoteX').click(); } }; $('quoteAll').onchange = (e) => { if (e.target.checked && it().quote) quoteSet(it().quote); else quoteSync(); }; $('quoteOff').onclick = () => quoteSet('');
+  $('quoteGo').onclick = () => quoteBox($('quoteBox').hidden); $('quoteX').onclick = () => { quoteBox(false); $('quoteGo').focus(); }; $('quoteText').maxLength = LIMIT; 
+  // a new quote gets its double quotes as soon as it is started. They are ordinary text, so they can be edited out
+  let fresh = true; $('quoteText').onfocus = (e) => { fresh = !e.target.value; }; const penned = (e) => { const t = e.target; if (!e.isComposing) { if (fresh && t.value.trim() && !/["“”]/.test(t.value)) { t.value = `“${t.value.trimStart()}”`; t.setSelectionRange(t.value.length - 1, t.value.length - 1); } fresh = !t.value; } quoteSet(t.value, true); }; $('quoteText').oninput = penned; $('quoteText').addEventListener('compositionend', penned);
+  $('quoteText').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('quoteX').click(); } }; $('quoteAll').onchange = (e) => { if (e.target.checked && it().quote) quoteSet(it().quote); else quoteSync(); }; $('quoteOff').onclick = () => quoteSet('');
   $('quoteMix').onclick = () => { $('quoteAll').checked = false; cal.months.forEach((i, n) => (i.quote = QUOTES[n])); quoteSync(); month(); };
 
   // ---- controls ----
@@ -246,12 +249,54 @@
   $('year').onchange = (e) => { cal.year = +e.target.value; month(); }; $('start').onchange = (e) => { cal.start = +e.target.value; month(); }; $('format').onchange = (e) => { own().format = +e.target.value; sync(); }; $('turn').onclick = () => { own().upright = !own().upright; sync(); }; $('bleed').onchange = ready;
   PAPERS.forEach(([n, c], k) => { const l = document.createElement('label'); if (k === 1) l.className = 'w'; l.title = n; l.style.setProperty('--c', c); l.innerHTML = `<input type="radio" name="paper" value="${k}" aria-label="${n}"><span></span>`; l.firstChild.addEventListener('change', () => { own().paper = k; repaper(); }); $('papers').append(l); });
   /* a new paper that hides the chosen lettering hands it back to Auto */ function repaper() { for (const p of PARTS) if (faint(p)) cal.inks[p] = ''; dress(); inkSync(); month(); back(); if (R) finishNow(); tiles(); }
-  // any colour at all, through the browser's own colour picker. The page follows it while the picker is open
+  // ---- the colour picker: one for the whole app. The page follows the colour while it is dragged ----
+  const dye = (() => {
+    const box = $('dye'), sq = $('dyeSq'), hue = $('dyeHue'), as = $('dyeAs'), to = $('dyeIn'), clamp = (v, hi = 1) => Math.min(hi, Math.max(0, v)); let at = null, ask = null, h = 0, s = 0, v = 0;
+    const toRgb = () => [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); });
+    const hex = () => '#' + toRgb().map((c) => c.toString(16).padStart(2, '0')).join('');
+    const from = (q) => { const [r, g, b] = rgb(q), hi = Math.max(r, g, b), d = hi - Math.min(r, g, b); if (d) h = (60 * (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360; if (hi) s = d / hi; v = hi; };
+    const codes = () => (as.value === 'Hex' ? [hex().slice(1).toUpperCase()] : as.value === 'RGB' ? toRgb() : [Math.round(h), Math.round(s * 100), Math.round(v * 100)]);
+    const show = (typed) => { box.style.setProperty('--h', h); box.style.setProperty('--now', hex()); const p = sq.firstElementChild; p.style.left = s * 100 + '%'; p.style.top = (1 - v) * 100 + '%'; sq.setAttribute('aria-valuenow', Math.round(s * 100)); sq.setAttribute('aria-valuetext', `Strength ${Math.round(s * 100)}%, brightness ${Math.round(v * 100)}%`); if (document.activeElement !== hue || !typed) hue.value = h; if (typed !== 'code') codes().forEach((c, k) => { to.children[k].value = c; }); };
+    const fields = () => { const names = { Hex: ['Hex code'], RGB: ['Red', 'Green', 'Blue'], HSB: ['Hue', 'Saturation', 'Brightness'] }[as.value]; to.replaceChildren(...names.map((n) => { const e = document.createElement('input'); e.type = 'text'; e.spellcheck = false; e.autocomplete = 'off'; e.setAttribute('aria-label', n); if (names.length > 1) e.inputMode = 'numeric'; e.onfocus = () => e.select(); e.oninput = read; e.onchange = () => { show(); ask.done(); }; return e; })); };
+    const send = (typed) => { show(typed); ask.on(hex()); };
+    function read() {
+      const t = [...to.children].map((e) => e.value.trim());
+      if (as.value === 'Hex') { let q = t[0].replace(/^#/, ''); if (/^[\da-f]{3}$/i.test(q)) q = q.replace(/./g, '$&$&'); if (!/^[\da-f]{6}$/i.test(q)) return; from('#' + q); }
+      else { if (t.some((n) => !/^\d{1,3}$/.test(n))) return; const n = t.map(Number); if (as.value === 'RGB') from('#' + n.map((c) => clamp(c, 255).toString(16).padStart(2, '0')).join('')); else { h = clamp(n[0], 360) % 360; s = clamp(n[1] / 100); v = clamp(n[2] / 100); } }
+      send('code');
+    }
+    // the main colours of the photo, each clearly different from the others
+    function found(i) {
+      if (!i.photo) return []; if (i.dyes && i.dyes.pid === i.pid) return i.dyes; const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i.photo, 0, 0, 40, 40); const d = x.getImageData(0, 0, 40, 40).data, sum = new Map(), out = [];
+      for (let k = 0; k < d.length; k += 4) { const id = (d[k] >> 5) * 64 + (d[k + 1] >> 5) * 8 + (d[k + 2] >> 5), q = sum.get(id) || [0, 0, 0, 0]; q[0] += d[k]; q[1] += d[k + 1]; q[2] += d[k + 2]; q[3]++; sum.set(id, q); }
+      const list = [...sum.values()].sort((p, q) => q[3] - p[3]).map((q) => [0, 1, 2].map((k) => Math.round(q[k] / q[3])));
+      for (const far of [70, 45, 25]) for (const q of list) if (out.length < 7 && out.every((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) > far)) out.push(q);
+      i.dyes = out.map((q) => '#' + q.map((n) => n.toString(16).padStart(2, '0')).join('')); i.dyes.pid = i.pid; return i.dyes;
+    }
+    // over the side panel, so the whole calendar stays in view; next to the small menu when it was opened from there
+    function place() {
+      const b = at.getBoundingClientRect(), m = at.closest('#ink'), w = box.offsetWidth, t = box.offsetHeight; let x = b.right - w + 4, y = b.bottom + 10, o = 'top right';
+      if (m) { const q = m.getBoundingClientRect(), right = q.right + 10 + w < innerWidth - 10; x = right ? q.right + 10 : q.left - 10 - w; y = q.top; o = right ? 'top left' : 'top right'; }
+      box.style.left = clamp(x, innerWidth - w - 10) + 'px'; box.style.top = Math.max(10, Math.min(innerHeight - t - 10, y)) + 'px'; box.style.setProperty('--from', o);
+    }
+    function close(back) { if (!at) return; const b = at; at = null; if (box.contains(document.activeElement) && back) b.focus(); box.hidden = true; b.setAttribute('aria-expanded', false); }
+    function open(b, q) { if (at === b) return close(true); close(); at = b; ask = q; $('dyeT').textContent = q.title; from(q.value); const f = found(it()), row = $('dyePic'); row.hidden = !f.length; row.lastElementChild.replaceChildren(...f.map((c) => { const e = document.createElement('button'); e.type = 'button'; e.style.setProperty('--c', c); e.setAttribute('aria-label', 'Use ' + c); e.onclick = () => { from(c); send(); ask.done(); }; return e; })); show(); box.hidden = false; b.setAttribute('aria-expanded', true); place(); sq.focus({ preventScroll: true }); }
+    const drag = (e) => { const b = sq.getBoundingClientRect(); s = clamp((e.clientX - b.left) / b.width); v = 1 - clamp((e.clientY - b.top) / b.height); send(); };
+    sq.addEventListener('pointerdown', (e) => { if (e.button) return; sq.setPointerCapture(e.pointerId); drag(e); }); sq.addEventListener('pointermove', (e) => { if (sq.hasPointerCapture(e.pointerId)) drag(e); }); sq.addEventListener('lostpointercapture', () => ask.done());
+    sq.addEventListener('keydown', (e) => { const g = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!g) return; e.preventDefault(); const n = e.shiftKey ? 0.1 : 0.01; s = clamp(s + g[0] * n); v = clamp(v + g[1] * n); send(); ask.done(); });
+    // a white, grey or black has no hue to change, so the strip gives it a little colour first
+    hue.oninput = () => { h = +hue.value % 360; if (s < 0.06) { s = 0.35; v = Math.max(v, 0.6); } send('hue'); }; hue.onchange = () => ask.done();
+    as.onchange = () => { fields(); show(); }; fields(); $('dyeX').onclick = () => close(true);
+    if (window.EyeDropper) { $('dyeDrop').hidden = false; $('dyeDrop').onclick = async () => { const was = ask; try { const c = await new EyeDropper().open(); if (!at || ask !== was) return; from(c.sRGBHex); send(); ask.done(); } catch (e) { /* they changed their mind */ } }; }
+    document.addEventListener('pointerdown', (e) => { if (at && !box.contains(e.target) && !at.contains(e.target)) close(); }, true); addEventListener('resize', () => { if (at) { if (at.offsetWidth) place(); else close(); } });
+    addEventListener('keydown', (e) => { if (at && e.key === 'Escape') { e.stopImmediatePropagation(); close(true); } }, true);
+    return { open, close, get at() { return at; } };
+  })();
+  // any colour at all, through the picker above
   function mine(box, name, value, what, { get, now, use, live, done }) {
-    const l = document.createElement('label'); let f = 0; l.className = 'mine'; l.title = 'Pick your own colour'; l.innerHTML = `<input type="radio" name="${name}" value="${value}" aria-label="Your own ${what}"><span></span><input type="color" aria-label="Pick your own ${what}">`; box.append(l); const [r, , c] = l.children, take = (v) => { use(v); r.checked = true; };
+    const l = document.createElement('label'); let f = 0; l.className = 'mine'; l.title = 'Pick your own colour'; l.innerHTML = `<input type="radio" name="${name}" value="${value}" aria-label="Your own ${what}"><span></span><button type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Pick your own ${what}"></button>`; box.append(l); const [r, , c] = l.children, take = (v) => { use(v); r.checked = true; };
     r.addEventListener('change', () => { take(get() || now()); done(); });
-    c.addEventListener('click', () => { c.value = get() || now(); if (get() && !r.checked) { take(get()); done(); } });
-    c.addEventListener('input', () => { take(c.value); if (!f) f = requestAnimationFrame(() => { f = 0; live(); }); }); c.addEventListener('change', () => { take(c.value); done(); });
+    c.addEventListener('click', () => { if (get() && !r.checked) { take(get()); done(); } dye.open(c, { title: what[0].toUpperCase() + what.slice(1), value: get() || now(), on: (v) => { take(v); if (!f) f = requestAnimationFrame(() => { f = 0; live(); }); }, done: () => { cancelAnimationFrame(f); f = 0; done(); } }); });
   }
   mine($('papers'), 'paper', CUSTOM, 'paper colour', { get: () => own().tint, now: () => swatch(it())[1], use: (v) => { own().tint = v; own().paper = CUSTOM; }, done: repaper, live: () => { dress(); names(); month(); back(); if (R) { cancelAnimationFrame(anim); draw(1, true); } } });
   // the same colours twice: for all the text in the panel, and for one part beside the calendar
@@ -328,35 +373,93 @@
   sync(); Month.ready().then(() => { month(); if (kind === 'postcard') fitMsg(); }); stampOk.then(back);
   window.keepsake = { open, front, reverse, pdf, cards, cal, it, choices };
 
-  // ---- the snowman ----
-  all('.snow').forEach((b) => { let busy = 0; const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches; b.onclick = () => {
-    clearTimeout(busy); b.classList.remove('puff'); b.classList.add('sq'); busy = setTimeout(() => { b.classList.replace('sq', 'puff'); busy = setTimeout(() => b.classList.remove('puff'), 800); if (calm()) return; const W = b.offsetWidth, H = b.offsetHeight;
-      if (b.querySelectorAll('.ball').length < 60) for (let n = 0; n < 14; n++) { const e = document.createElement('i'), s = W * (0.07 + Math.random() * 0.1), left = n % 4 === 0, x0 = W * (left ? 0.1 : 0.9), y0 = H * 0.42, vx = (left ? -0.5 : 1) * W * (0.3 + Math.random() * 2.4), vy = -H * (1.3 + Math.random() * 1.5), g = H * 4.6, T = (-vy + Math.sqrt(vy * vy + 2 * g * H * 0.5)) / g, K = []; e.className = 'ball'; e.style.width = s + 'px';
-        for (let k = 0; k <= 14; k++) { const t = T * k / 14; K.push({ transform: `translate(${x0 + vx * t - s / 2}px,${y0 + vy * t + g * t * t / 2 - s / 2}px)`, opacity: k > 12 ? (14 - k) / 2 : 1 }); } b.append(e); e.animate(K, { duration: T * 1000 }).onfinish = () => e.remove(); } }, 110); }; });
+  // ---- the tour, led by the snowman. It can be skipped at any step, and doing the thing moves it on ----
+  function tour() {
+    const box = $('tour'), g = $('guide'), hole = $('hole'), root = document.documentElement, choosing = () => document.body.classList.contains('choosing');
+    const STEPS = [
+      { at: () => $('types'), t: 'Hi, I’m your guide!', p: 'First, pick the kind of calendar you’d like.', done: () => !choosing(), pause: 250, leave: () => { if (choosing()) $('types').querySelector('button').click(); } },
+      { at: () => $('pic'), t: 'Now give me a photo', p: 'Drop one in, or borrow a sample, and I’ll paint it.', done: () => { const i = it(); return !!(i.photo && i.plan && i.plan.count); }, pause: 2600 },
+      { at: () => $('papers').closest('.tray'), t: 'Pick a paper colour', p: 'Go on, try a bright one. It changes the whole mood.' },
+      { at: () => ($('quoteBox').hidden ? $('quoteRow') : $('quoteBox')), t: 'Add a few kind words', p: 'Choose a quote or write your own for the page.', leave: () => quoteBox(false) },
+      { at: () => $('list'), t: 'One photo for every month', p: 'Twelve little paintings make a whole year.' },
+      { at: () => $('look').parentNode, t: 'All set!', p: 'Preview your calendar, download it and hang it up.', last: true }];
+    let n = -1, timer = 0, had = false, soon = 0, was = '';
+    const dots = STEPS.map(() => document.createElement('i')); $('tourDots').replaceChildren(...dots);
+    const end = (snow) => { clearInterval(timer); clearTimeout(soon); removeEventListener('keydown', key, true); box.hidden = true; root.classList.remove('touring'); all('.teller').forEach((t) => { t.classList.add('up'); const s = t.firstElementChild; s.classList.add('hop'); if (snow && s.offsetWidth) setTimeout(() => s.click(), 700); }); };
+    // keeps the light on the thing and the snowman beside it, wherever it moves
+    const place = () => {
+      const s = STEPS[n], W = innerWidth, H = innerHeight, b = s.at().getBoundingClientRect(), pad = 7, x0 = Math.max(5, b.left - pad), y0 = Math.max(5, b.top - pad), x1 = Math.min(W - 5, b.right + pad), y1 = Math.min(H - 5, b.bottom + pad), w = g.offsetWidth, h = g.offsetHeight, k = [x0, y0, x1, y1, w, h, W, H].map(Math.round).join();
+      if (k !== was) { was = k; hole.style.width = Math.max(0, x1 - x0) + 'px'; hole.style.height = Math.max(0, y1 - y0) + 'px'; hole.style.transform = `translate(${x0}px,${y0}px)`;
+        const gap = 16, mid = (v, size, max) => Math.min(max - size - 10, Math.max(10, v - size / 2)), cx = mid((x0 + x1) / 2, w, W), cy = mid((y0 + y1) / 2, h, H);
+        const spot = [[x1 + gap, cy], [x0 - gap - w, cy], [cx, y1 + gap], [cx, y0 - gap - h]].find(([x, y]) => x >= 10 && y >= 10 && x + w <= W - 10 && y + h <= H - 10) || [cx, (y0 + y1) / 2 > H / 2 ? 10 : H - h - 10]; g.style.transform = `translate(${spot[0]}px,${spot[1]}px)`; }
+      if (s.done && !had && s.done()) { had = true; soon = setTimeout(go, s.pause); }
+    };
+    const go = () => {
+      clearTimeout(soon); if (n >= 0 && STEPS[n].leave) STEPS[n].leave(); if (++n >= STEPS.length) return end(true);
+      const s = STEPS[n]; had = !!(s.done && s.done()); $('tourT').textContent = s.t; $('tourP').textContent = s.p; $('tourNext').textContent = s.last ? 'Start creating' : 'Next'; dots.forEach((d, i) => d.classList.toggle('on', i === n));
+      s.at().scrollIntoView({ block: 'nearest', inline: 'nearest' }); was = ''; place(); if (n) { g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); } $('tourNext').focus({ preventScroll: true });
+    };
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && $('quoteBox').hidden && $('dye').hidden) { e.stopPropagation(); end(); } };
+    $('tourNext').onclick = go; $('tourSkip').onclick = () => end(); addEventListener('keydown', key, true);
+    root.classList.add('touring'); box.hidden = false; g.style.transition = hole.style.transition = 'none'; go(); g.querySelector('.snow').classList.add('hop'); requestAnimationFrame(() => requestAnimationFrame(() => { g.style.transition = hole.style.transition = ''; })); timer = setInterval(place, 120);
+  }
 
-  // ---- the welcome: a scene is sketched, painted, pasted into February, and two more months peek out ----
+  // ---- the snowman ----
+  // left alone, he sways, waves every few seconds, and every third time tosses a little snow
+  all('.snow').forEach((b) => { let busy = 0, turn = 0; const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, clear = () => { clearTimeout(busy); b.classList.remove('puff', 'sq', 'greet', 'hop'); };
+    const snow = (many) => { const W = b.offsetWidth, H = b.offsetHeight; if (calm() || b.querySelectorAll('.ball').length > 60) return;
+      for (let n = 0; n < many; n++) { const e = document.createElement('i'), s = W * (0.07 + Math.random() * 0.1), left = n % 4 === 0, x0 = W * (left ? 0.1 : 0.9), y0 = H * 0.42, vx = (left ? -0.5 : 1) * W * (0.3 + Math.random() * 2.4), vy = -H * (1.3 + Math.random() * 1.5), g = H * 4.6, T = (-vy + Math.sqrt(vy * vy + 2 * g * H * 0.5)) / g, K = []; e.className = 'ball'; e.style.width = s + 'px';
+        for (let k = 0; k <= 14; k++) { const t = T * k / 14; K.push({ transform: `translate(${x0 + vx * t - s / 2}px,${y0 + vy * t + g * t * t / 2 - s / 2}px)`, opacity: k > 12 ? (14 - k) / 2 : 1 }); } b.append(e); e.animate(K, { duration: T * 1000 }).onfinish = () => e.remove(); } };
+    const toss = (many) => { clear(); b.classList.add('sq'); busy = setTimeout(() => { b.classList.replace('sq', 'puff'); snow(many); busy = setTimeout(clear, 800); }, 110); };
+    b.onclick = () => toss(14);
+    const free = () => !document.hidden && !calm() && b.offsetWidth && getComputedStyle(b).visibility === 'visible' && !b.matches(':hover,:focus-visible,.sq,.puff') && (b.closest('dialog') || !document.querySelector('dialog[open]'));
+    const next = (ms) => setTimeout(() => { if (!free()) return next(1500); { if (++turn % 3) { clear(); b.classList.add('greet'); busy = setTimeout(clear, 2800); } else toss(9); } next(5200 + Math.random() * 1800); }, ms); next(2600); });
+
+  // ---- the welcome: a photo is dropped in, a brush paints it, it is pasted into January, and two more months peek out ----
   { const d = $('hello'), c = $('taleArt'), tale = $('tale'), bye = () => d.close(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let down = null;
     $('mark1').append(...[...document.querySelector('h1').children].map((e) => e.cloneNode(true)));
     const fit = () => { const small = innerWidth < 700; d.style.zoom = small ? '' : Math.min(1, (innerWidth - 40) / 960, (innerHeight - 40) / 520); tale.style.transform = small ? `scale(${d.clientWidth / 600})` : ''; };
     $('helloGo').onclick = bye; d.addEventListener('pointerdown', (e) => { down = e.target; }); d.addEventListener('click', (e) => { if (e.target === d && down === d) { const b = d.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) bye(); } });
     // the calendar pages: paper and dates now, their paintings when they are ready
-    const pap = rgb(PAPERS[1][1]), leaf = (id, month, title) => { const e = $(id), w = e.width = 740, h = e.height = 1018, x = e.getContext('2d'); x.fillStyle = PAPERS[1][1]; x.fillRect(0, 0, w, h); Month.draw(x, 0, h * PART, w, h * (1 - PART), { year: cal.year, month, start: 1, c: { title, weekend: title, year: '#1f2647', days: '#1f2647', dates: '#1f2647' } }); return x; };
-    const pages = () => [leaf('leaf1', 0, '#b8432e'), leaf('leaf2', 1, '#b8432e'), leaf('leaf3', 2, '#b8432e')]; let L = pages(), side = []; Month.ready().then(() => { L = pages(); side.forEach((f) => f()); });
+    const tint = [2, 1, 5].map((i) => PAPERS[i][1]), leaf = (id, month, title) => { const e = $(id), w = e.width = 740, h = e.height = 1018, x = e.getContext('2d'); if (month) { x.fillStyle = tint[month === 1 ? 0 : 2]; x.fillRect(0, 0, w, h); } Month.draw(x, 0, h * PART, w, h * (1 - PART), { year: cal.year, month, start: 1, c: { title, weekend: title, year: '#1f2647', days: '#1f2647', dates: '#1f2647' } }); return x; };
+    const pages = () => [leaf('leaf1', 1, '#b8432e'), leaf('leaf2', 0, '#b8432e'), leaf('leaf3', 2, '#b8432e')]; let L = pages(), side = []; Month.ready().then(() => { L = pages(); side.forEach((f) => f()); });
     const steps = (e, list) => { const A = e.animate(list.map(([t, transform, easing = 'cubic-bezier(.5,0,.2,1)']) => ({ offset: t / 2900, transform, easing })), { duration: 2900, fill: 'backwards' }); A.pause(); return A; };
-    const acts = calm ? [] : [steps(c, [[0, 'translate(0px,0px) scale(1) rotate(0deg)'], [800, 'translate(17px,-116px) scale(.69) rotate(-4deg)'], [1400, 'translate(6px,-85px) scale(.453) rotate(0deg)'], [1500, 'translate(6px,-85px) scale(.453) rotate(0deg)'], [2200, 'translate(6px,-81px) scale(.617) rotate(0deg)'], [2900, 'translate(6px,-81px) scale(.617) rotate(0deg)']]),
+    const acts = calm ? [] : [steps(c, [[0, 'translate(0px,0px) scale(.9) rotate(0deg)'], [800, 'translate(17px,-116px) scale(.69) rotate(-4deg)'], [1400, 'translate(6px,-85px) scale(.453) rotate(0deg)'], [1500, 'translate(6px,-85px) scale(.453) rotate(0deg)'], [2200, 'translate(6px,-81px) scale(.617) rotate(0deg)'], [2900, 'translate(6px,-81px) scale(.617) rotate(0deg)']]),
       steps($('leaf2'), [[0, 'translate(0px,470px) scale(.703)'], [800, 'translate(0px,147px) scale(.703)'], [1400, 'translate(0px,-34px) scale(.735)'], [1500, 'translate(0px,-34px) scale(.735)'], [2200, 'translate(0px,0px) scale(1)'], [2900, 'translate(0px,0px) scale(1)']]),
       ...[['leaf1', 88, -9], ['leaf3', -88, 9]].map(([id, x, r]) => steps($(id), [[0, `translate(${x}px,500px) scale(.7) rotate(0deg)`], [800, `translate(${x}px,140px) scale(.7) rotate(0deg)`], [1400, `translate(${x}px,-50px) scale(.72) rotate(0deg)`], [2200, `translate(${x}px,-14px) scale(.95) rotate(0deg)`, 'cubic-bezier(.3,1.2,.5,1)'], [2900, `translate(0px,0px) scale(1) rotate(${r}deg)`]]))];
-    const hop = () => { if (!d.open) return; d.classList.add('up'); d.querySelector('.snow').classList.add('hop'); };
-    if (!calm) { $('pencil').style.cssText = 'transform:none;opacity:1'; } c.width = 1200; c.height = 900;
-    d.showModal(); fit(); addEventListener('resize', fit); d.addEventListener('close', () => document.querySelector('#nav .snow').classList.add('hop'), { once: true });
-    (async () => { let P = null; const x = c.getContext('2d'), plan = (id, W, H) => run(job(scene(id), W, H, { edge: 'island', sky: 'paper', size: 1 }, false)), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      try { const t0 = performance.now(), lake = await plan('lake', 800, 600); P = new PostcardRenderer(document.createElement('canvas')); P.load(lake);
-        const show = (share) => { P.draw(1200, 900, { share, ss: share < 1 ? 1 : 2, edge: 'island', paper: [1, 1, 1], under: share === 1 }); x.drawImage(P.cv, 0, 0); };
-        const others = (async () => { for (const [k, id] of [[0, 'hill'], [2, 'harbour']]) { const p = await plan(id, 620, 460); if (!d.open) return; const o = document.createElement('canvas'); o.width = 740; o.height = 550; little(p, 'island', o, pap); side.push(() => L[k].drawImage(o, 0, 0)); side[side.length - 1](); } })().catch(() => 0);
-        if (!calm) { await wait(Math.max(0, 500 - performance.now() + t0)); const t1 = performance.now(); for (let s = 0; s < 1 && d.open;) { s = Math.min(1, (performance.now() - t1) / 2200); show(Math.min(0.999, 0.002 * Math.pow(500, s))); $('pencil').style.opacity = Math.max(0, 1 - Math.max(0, s - 0.2) * 1.9); await new Promise(requestAnimationFrame); } }
-        if (d.open) show(1); await Promise.race([others, wait(2500)]);
-      } catch (e) { x.drawImage(scene('lake').photo, 0, 0, 1200, 900); }
-      finally { $('pencil').style.opacity = 0; const g = P && P.cv.getContext('webgl2'), l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
-      if (!d.open) return; if (!calm) { await wait(250); acts.forEach((m) => m.play()); await Promise.allSettled(acts.map((m) => m.finished)); } hop(); })();
+    // January tries on a few papers once it has landed, so it is clear the colour is yours to pick
+    const dots = [1, 4, 6, 3].map((i) => { const e = document.createElement('i'); e.style.background = PAPERS[i][1]; e.dataset.c = PAPERS[i][1]; $('tints').append(e); return e; }), wear = (e) => { dots.forEach((q) => q.classList.toggle('on', q === e)); $('leaf2').style.backgroundColor = e.dataset.c; }; wear(dots[0]);
+    c.width = 1200; c.height = 900; if (!calm) c.style.opacity = 0;
+    d.showModal(); fit(); addEventListener('resize', fit); d.addEventListener('close', tour, { once: true });
+    (async () => {
+      const x = c.getContext('2d'), wait = (ms) => new Promise((r) => setTimeout(r, ms)), plan = (q, W, H, size = 1) => run(job(q, W, H, { edge: 'torn', sky: 'paper', size }, false)), view = (photo, v, mask = null) => ({ ...item(''), photo, pid: -1, mask, touched: !!mask, view: { z: 1, x: 0.5, y: 0.5, ...v } });
+      const frames = (ms, f) => new Promise((ok) => { const t0 = performance.now(), go = () => { const s = Math.min(1, (performance.now() - t0) / ms); f(s); if (s < 1 && d.open) requestAnimationFrame(go); else ok(); }; go(); });
+      let P = null, photo = null, lay = () => {};
+      try {
+        photo = await createImageBitmap(await (await fetch($('mine').src)).blob()); const H = Math.round(800 * photo.height / photo.width);
+        // what the painting covers is centred on the page, so the photo is laid at exactly the same place
+        const ready = plan(view(photo, { y: 0 }), 800, H - 38, 1.6); lay = (g, [x0, y0, x1, y1] = [11, 74, 788, 606]) => g.drawImage(photo, 600 - (x0 + x1) * 0.75 - 6, 450 - (y0 + y1) * 0.75 - 6, 1212, H * 1.5 + 12);
+        const others = ready.then(async () => { for (const [k, q] of [[0, view(WELCOME.february(), { x: 0 })], [2, view(WELCOME.march(), { x: 0.6 }, WELCOME.keep())]]) { const p = await plan(q, 620, 460); if (!d.open) return; const o = document.createElement('canvas'); o.width = 740; o.height = 550; little(p, 'torn', o, rgb(tint[k])); side.push(() => L[k].drawImage(o, 0, 0)); side[side.length - 1](); } }).catch(() => 0);
+        let drop = null;
+        if (!calm) { // the photo is carried in and let go over the dashed spot
+          lay(x); c.classList.add('photo'); c.style.opacity = ''; const spot = $('spot'), ease = 'cubic-bezier(.3,0,.2,1)', away = 'translate(330px,300px) scale(.26) rotate(9deg)', over = 'translate(20px,14px) scale(.3) rotate(5deg)', put = 'translate(0px,0px) scale(.9) rotate(0deg)';
+          spot.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1500 });
+          $('grab').animate([{ transform: 'translate(660px,590px)', opacity: 1, easing: ease }, { transform: 'translate(350px,300px)', opacity: 1, offset: 0.72 }, { transform: 'translate(350px,300px)', opacity: 1, offset: 0.82 }, { transform: 'translate(372px,330px)', opacity: 0 }], { duration: 1050, delay: 150, fill: 'backwards' });
+          drop = c.animate([{ transform: away, easing: ease }, { transform: over, offset: 0.58 }, { transform: over, offset: 0.68, easing: 'cubic-bezier(.3,1.25,.5,1)' }, { transform: put }], { duration: 1300, delay: 150, fill: 'both' });
+        }
+        const hero = await ready; P = new PostcardRenderer(document.createElement('canvas')); P.load(hero); P.draw(1200, 900, { ss: 2, edge: 'torn', paper: [1, 1, 1] });
+        const art = document.createElement('canvas'); art.width = 1200; art.height = 900; art.getContext('2d').drawImage(P.cv, 0, 0);
+        if (drop) { await Promise.race([drop.finished, wait(2000)]); lay(x, hero.box); await wait(200);
+          // a loaded brush goes back and forth: bristles open up the painting over the photo
+          const m = document.createElement('canvas'), g = m.getContext('2d'); m.width = 1200; m.height = 900; g.lineCap = 'round'; const rows = 6, hairs = Array.from({ length: rows * 30 }, (_, i) => ({ r: i % rows, y: (Math.floor(i / rows) + Math.random()) / 30, w: 5 + Math.random() * 9, lag: Math.random() * 0.16 }));
+          const stroke = (s) => { g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 1200, 900); for (const q of hairs) { const f = Math.min(1, s * rows - q.r - q.lag + 0.08); if (f <= 0) continue; const y = q.r * 148 - 12 + q.y * 190, back = q.r % 2, X = (v) => (back ? 1230 - v : v - 30); g.lineWidth = q.w; g.beginPath(); g.moveTo(X(0), y + 26); g.quadraticCurveTo(X(630 * f), y - 14, X(1260 * f), y - 20 * f); g.stroke(); } g.globalCompositeOperation = 'source-in'; g.drawImage(art, 0, 0); };
+          await frames(1500, (s) => { lay(x, hero.box); stroke(s * 1.04); x.drawImage(m, 0, 0); });
+          c.classList.add('done'); await frames(250, (s) => { lay(x, hero.box); x.drawImage(m, 0, 0); x.globalAlpha = s; x.drawImage(art, 0, 0); x.globalAlpha = 1; }); c.classList.remove('photo', 'done'); drop.cancel(); }
+        x.drawImage(art, 0, 0); await Promise.race([others, wait(2500)]);
+      } catch (e) { c.classList.remove('photo'); c.style.opacity = ''; if (photo) lay(x); }
+      finally { const g = P && P.cv.getContext('webgl2'), l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
+      if (!d.open) return; if (calm) { $('tints').classList.add('on'); return wear(dots[3]); }
+      await wait(100); acts.forEach((m) => { m.playbackRate = 1.45; m.play(); }); await wait(1800); $('tints').classList.add('on'); await wait(450); for (const e of dots.slice(1)) { if (!d.open) return; wear(e); await wait(800); }
+    })();
   }
 })();

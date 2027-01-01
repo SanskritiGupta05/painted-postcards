@@ -28,15 +28,16 @@
       let lines = lay(width); if ((lines.length > 3 || lines.some((t) => len(t) > width)) && px > 2) continue; for (let max = width * 0.95; max > width * 0.3; max *= 0.95) { const t = lay(max); if (t.length > lines.length || t.some((q) => len(q) > max)) break; lines = t; } return { lines, px, step: px * 1.28 }; }
   }
   function say(put, x, q, X, Y) { x.textAlign = 'center'; x.font = `500 ${q.px}px ${FACE}`; q.lines.forEach((t, k) => put('quote', t, X, Y + q.step * k + q.px * 0.8)); }
+  // the quote comes first, right under the painting, then the month and its dates
   function draw(x, X, Y, w, h, { year, month, start = 1, c, hits, quote }) {
     const put = writer(x, c, hits);
-    const m = Math.min(w, h) * 0.085, W = w - 2 * m, q = saying(quote, Math.min(W * 0.042, h * 0.05), W * 0.86), room = q.lines.length ? q.step * q.lines.length + q.px * 0.9 : 0, H = h - 2 * m - room, rows = weeks(year, month, start), cw = W / 7, col = (i) => X + m + cw * (i + 0.5), weekend = (i) => (i + start) % 7 === 0 || (i + start) % 7 === 6;
+    const m = Math.min(w, h) * 0.085, W = w - 2 * m, q = saying(quote, Math.min(W * 0.046, h * 0.055), W * 0.88), room = q.lines.length ? q.step * q.lines.length + q.px * 0.8 : 0, H = h - 2 * m - room, rows = weeks(year, month, start), cw = W / 7, col = (i) => X + m + cw * (i + 0.5), weekend = (i) => (i + start) % 7 === 0 || (i + start) % 7 === 6;
     const font = (px, wt) => { x.font = `${wt} ${px}px ${FACE}`; }; x.save(); x.textBaseline = 'alphabetic';
     let big = Math.min(W * 0.17, H * 0.17); font(big, 700); const yr = 0.5, wide = x.measureText(NAMES[month] + ' ').width + x.measureText(String(year)).width * yr; if (wide > W * 0.94) { big *= W * 0.94 / wide; font(big, 700); }
-    const left = X + m + cw * 0.16, small = Math.min(cw * 0.36, H * 0.055), upper = big * 1.22 + small * 1.7, rh = Math.min((H - upper) / rows.length, cw * 1.15), base = Y + m + (H - upper - rh * rows.length) / 2 + big * 0.8; x.textAlign = 'left'; put('title', NAMES[month], left, base); x.textAlign = 'right'; font(big * yr, 500); put('year', String(year), X + w - m - cw * 0.16, base);
+    const left = X + m + cw * 0.16, small = Math.min(cw * 0.36, H * 0.055), upper = big * 1.22 + small * 1.7, rh = Math.min((H - upper) / rows.length, cw * 1.15), base = Y + m + room + (H - upper - rh * rows.length) / 2 + big * 0.8; x.textAlign = 'left'; put('title', NAMES[month], left, base); x.textAlign = 'right'; font(big * yr, 500); put('year', String(year), X + w - m - cw * 0.16, base);
     const head = base + big * 0.42 + small, top = head + small * 0.7, num = Math.min(cw * 0.5, rh * 0.62); x.textAlign = 'center'; font(small, 500);
     for (let i = 0; i < 7; i++) put(weekend(i) ? 'weekend' : 'days', DAYS[(i + start) % 7], col(i), head, weekend(i) && i > 2 ? 1 : 0);
-    font(num, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; put(weekend(i) ? 'weekend' : 'dates', d, col(i), top + rh * (k + 0.5) + num * 0.36, weekend(i) && i > 2 ? 1 : 0); })); if (room) say(put, x, q, X + w / 2, Y + h - m - room + q.px * 0.9); x.restore();
+    font(num, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; put(weekend(i) ? 'weekend' : 'dates', d, col(i), top + rh * (k + 0.5) + num * 0.36, weekend(i) && i > 2 ? 1 : 0); })); if (room) say(put, x, q, X + w / 2, Y + m * 0.75); x.restore();
   }
   const weekendAt = (i, start) => (i + start) % 7 === 0 || (i + start) % 7 === 6, face = (x, px, wt) => { x.font = `${wt} ${px}px ${FACE}`; };
   // a small desk card: dates on top, a big month number in the corner
@@ -48,14 +49,15 @@
     const no = String(month + 1).padStart(2, '0'), R = X + w - 28 * u, B = Y + h - 34 * u; x.textAlign = 'right'; face(x, 60 * u, 700); put('title', no, R, B, 1); const L = R - x.measureText(no).width - 12 * u; face(x, 20 * u, 700); put('title', NAMES[month], L, B - 22 * u); face(x, 15 * u, 500); put('year', String(year), L, B - 1 * u); x.restore();
   }
   // where the dates sit when the painting fills the page, in page pixels
-  function block(w, h, rows, quote) { const u = Math.min(w / 700, h / 700), q = saying(quote, 18 * u, 400 * u), D = (42 + 26 + 30 * rows) * u, H = D + (q.lines.length ? q.step * q.lines.length + 12 * u : 0); return { u, q, dates: D, x: w / 2 - 213.5 * u, y: h - H - 42 * u, w: 427 * u, h: H }; }
+  function block(w, h, rows, quote) { const u = Math.min(w / 700, h / 700), q = saying(quote, 18 * u, 400 * u), D = (42 + 26 + 30 * rows) * u, H = D + (q.lines.length ? q.step * q.lines.length + 12 * u : 0); return { u, q, skip: H - D, x: w / 2 - 213.5 * u, y: h - H - 42 * u, w: 427 * u, h: H }; }
   // the dates written straight onto the painting. shade is a soft wash of the painting's own colour behind them
+  // with a quote, it sits above the month
   function over(x, X, Y, w, h, { year, month, start = 1, c: inks, shade, wash = 0, hits, quote }) {
     const put = writer(x, inks, hits), rows = weeks(year, month, start), b = block(w, h, rows.length, quote), u = b.u, cw = 61 * u, col = (i) => X + b.x + cw * (i + 0.5); x.save();
     if (wash > 0.02) { const t = Y + b.y - 90 * u, g = x.createLinearGradient(0, t, 0, Y + b.y + 40 * u), c = (a) => `rgba(${shade.map((v) => Math.round(v * 255)).join(',')},${a})`; g.addColorStop(0, c(0)); g.addColorStop(1, c(wash)); x.fillStyle = g; x.fillRect(0, t, x.canvas.width, x.canvas.height - t); }
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; face(x, 34 * u, 700); put('title', NAMES[month], X + b.x + 14 * u, Y + b.y + 26 * u); const n = x.measureText(NAMES[month]).width; face(x, 18 * u, 500); put('year', String(year), X + b.x + n + 24 * u, Y + b.y + 26 * u);
+    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; face(x, 34 * u, 700); if (b.skip) { say(put, x, b.q, X + w / 2, Y + b.y); x.textAlign = 'left'; face(x, 34 * u, 700); } Y += b.skip; put('title', NAMES[month], X + b.x + 14 * u, Y + b.y + 26 * u); const n = x.measureText(NAMES[month]).width; face(x, 18 * u, 500); put('year', String(year), X + b.x + n + 24 * u, Y + b.y + 26 * u);
     x.textAlign = 'center'; face(x, 13 * u, 500); for (let i = 0; i < 7; i++) put(weekendAt(i, start) ? 'weekend' : 'days', DAYS[(i + start) % 7], col(i), Y + b.y + 59 * u, weekendAt(i, start) && i > 2 ? 1 : 0);
-    face(x, 18 * u, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; put(weekendAt(i, start) ? 'weekend' : 'dates', d, col(i), Y + b.y + (68 + 30 * k + 21.5) * u, weekendAt(i, start) && i > 2 ? 1 : 0); })); if (b.q.lines.length) say(put, x, b.q, X + w / 2, Y + b.y + b.dates + 12 * u); x.restore();
+    face(x, 18 * u, 500); rows.forEach((r, k) => r.forEach((d, i) => { if (!d) return; put(weekendAt(i, start) ? 'weekend' : 'dates', d, col(i), Y + b.y + (68 + 30 * k + 21.5) * u, weekendAt(i, start) && i > 2 ? 1 : 0); })); x.restore();
   }
   const ready = () => (document.fonts ? Promise.race([Promise.all(['500 20px Grandstander', '700 20px Grandstander'].map((f) => document.fonts.load(f, 'January 2027'))), new Promise((r) => setTimeout(r, 2500))]).catch(() => 0) : Promise.resolve());
   const next = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1); };
