@@ -206,6 +206,8 @@
       c.width = c.clientWidth * 2; c.height = c.clientHeight * 2; if (memo[k].count) little(memo[k], edge, c, paper(i));
     }
   }
+  // each card gets its own sparkles, every one on its own beat, so they twinkle one by one
+  all('.mk-stars').forEach((v) => { let n = 0; v.innerHTML = [...v.querySelectorAll('use')].map((u) => document.querySelector(u.getAttribute('href')).innerHTML).join('').replace(/<use href="#mkStar" transform="([^"]+)"[^>]*>(<\/use>)?/g, (_, at) => { n++; return `<g transform="${at}"><use href="#mkStar" class="tw" style="--t:${(2.8 + (n * 0.37) % 1.8).toFixed(2)}s;--at:-${((n * 1.13) % 4.6).toFixed(2)}s"/></g>`; }); });
   let mocked = false; async function mocks() { if (mocked) return; mocked = true; try { for (const c of all('[data-mock]')) { const n = c.dataset.mock, q = scene(n), full = n !== 'lake', k = 420 / Math.max(c.width, c.height); if (n === 'hill') q.view = { z: 1, x: 1, y: 0.5 }; if (n === 'harbour') q.view = { z: 1, x: 0.4, y: 0.5 }; const edge = full ? 'full' : 'island', p = await run(job(q, Math.round(c.width * k), Math.round(c.height * k), { edge, sky: full ? 'painted' : 'paper', size: 1 }, false)); little(p, edge, c, rgb(PAPERS[1][1])); c.classList.add('in'); } } catch (e) { mocked = false; } }
 
   // ---- controls ----
@@ -242,6 +244,8 @@
   let depth = 0; addEventListener('dragenter', (e) => { e.preventDefault(); depth++; document.body.classList.add('over'); }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('over'); } }); addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); depth = 0; document.body.classList.remove('over'); open([...e.dataTransfer.files].find((f) => f.type.startsWith('image/')) || e.dataTransfer.files[0]); });
   addEventListener('paste', (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith('image/')); if (f) { e.preventDefault(); open(f); } });
+  // the tools fade at an edge only while there is more to scroll to
+  const edges = () => { const e = $('side'), t = e.scrollTop; e.classList.toggle('up', t > 2); e.classList.toggle('more', t + e.clientHeight < e.scrollHeight - 2); }; $('side').addEventListener('scroll', edges, { passive: true }); { const w = new ResizeObserver(edges); w.observe($('side')); for (const t of $('side').children) w.observe(t); }
   let rs = 0; new ResizeObserver(() => { clearTimeout(rs); rs = setTimeout(() => { if (!R || document.body.classList.contains('choosing')) return; month(); back(); clearOver(); finishNow(); if (sel) { showPick(); placeMenu(); } }, 120); }).observe($('stage'));
 
   // ---- downloads ----
