@@ -177,7 +177,7 @@ dialog{border:0;border-radius:24px;padding:20px;color:var(--ink);max-width:min(9
 @media(min-width:641px) and (max-width:860px) and (min-height:521px){#side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;grid-auto-flow:dense}#brushTray{grid-row:span 2}}
 /* a phone on its side: picture left, tools right */
 @media(max-width:860px) and (max-height:520px){body{--bar:44px;grid-template:"bar bar" var(--bar) "nav nav" auto "stage side" minmax(0,1fr)/minmax(0,1fr) minmax(0,46%);row-gap:6px}#choose{grid-area:2/1/4/3}#types{grid-template-columns:repeat(3,minmax(230px,1fr));overflow:auto;justify-content:start;padding:2px}}
-@media(min-width:861px){.choosing #nav{padding-top:clamp(0px,(100dvh - 700px)*.35,38px)}}
+@media(min-width:861px){#nav{padding-top:clamp(0px,(100dvh - 700px)*.35,38px)}}
 @media(prefers-reduced-motion:reduce){.mk-hue i,.tw{animation:none!important}*{transition-duration:1ms!important;animation-duration:1ms!important}#busy::before{animation-duration:2.4s!important}}
 </style>
 </head>
