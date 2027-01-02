@@ -91,12 +91,36 @@ function planPainting(job) {
     const like = (i) => { const [r, g, z] = rawK(i), l = lum(r, g, z), sat = Math.max(r, g, z) - Math.min(r, g, z); return detail[i] < 0.62 && ((z > r * 1.04 && z > g * 1.0 && l > 0.3) || (sat < 0.13 && l > 0.62) || (l > 0.72 && r > z && sat < 0.3)); };
     for (let x = 0; x < W; x++) if (like(x)) { sky[x] = 1; q[b++] = x; }
     while (a < b) { const i = q[a++], x = i % W; for (const n of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i + W, i - W]) if (n >= 0 && n < N && !sky[n] && n < N * 0.8) { const d = Math.abs(raw[n * 3] - raw[i * 3]) + Math.abs(raw[n * 3 + 1] - raw[i * 3 + 1]) + Math.abs(raw[n * 3 + 2] - raw[i * 3 + 2]); if (d < 0.22 && like(n)) { sky[n] = 1; q[b++] = n; } } }
+    // water can be as pale and blue as sky, and a sail or a gap in the trees lets one run into the other. Look for a shore
+    // or a horizon: a nearly level line that most columns meet, with open sky above it. Nothing under that line is sky
+    const floor = new Int32Array(W).fill(H);
+    if (b > N * 0.04) {
+      const COLS = 72, thick = Math.max(2, Math.round(5 * u)), band = Math.round(22 * u), gap = Math.max(2, Math.round(3 * u)), xs = Array.from({ length: COLS }, (_, c) => Math.floor((c + 0.5) * W / COLS));
+      const shore = xs.map((x) => { const last = new Int32Array(H).fill(-1e6), open = new Int32Array(H); let run = 0, l = -1e6, n = 0; for (let y = 0; y < H; y++) { if (sky[y * W + x]) { run = 0; n++; } else if (++run >= thick && n) l = y; last[y] = l; open[y] = n; } const under = new Float32Array((H + 1) * 3); for (let y = H - 1; y >= 0; y--) { const i = y * W + x, s = sky[i]; under[y * 3] = under[y * 3 + 3] + s; under[y * 3 + 1] = under[y * 3 + 4] + s * raw[i * 3]; under[y * 3 + 2] = under[y * 3 + 5] + s * raw[i * 3 + 2]; } return { last, open, under }; });
+      let found = null;
+      for (let y = Math.round(H * 0.12); y < H * 0.9 && !found; y += 2) for (const s of [0, 0.015, -0.015, 0.03, -0.03, 0.05, -0.05]) {
+        let wall = 0, down = 0, up = 0, open = 0;
+        for (let c = 0; c < COLS; c++) {
+          const x = xs[c], yy = Math.round(y + s * (x - W / 2)); if (yy < gap || yy >= H - gap) continue;
+          if (shore[c].open[yy] > H * 0.06) open++;
+          if (yy - shore[c].last[yy] <= band) { wall++; continue; }
+          const p = rawK((yy - gap) * W + x), q = rawK((yy + gap) * W + x); if (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 0.1) { if (lum(...p) > lum(...q)) down++; else up++; }
+        }
+        if (open >= COLS * 0.6 && wall + Math.max(down, up) >= COLS * 0.86) {
+          // a level bank of cloud is not a shore: what lies under the line has to be blue like water, and more than a sliver behind a hill
+          let wet = 0, red = 0, blue = 0; for (let c = 0; c < COLS; c++) { const q = shore[c].under, yy = clamp(Math.round(y + s * (xs[c] - W / 2)), 0, H) * 3; wet += q[yy]; red += q[yy + 1]; blue += q[yy + 2]; }
+          if (wet > COLS * H * 0.03 && blue > red * 1.02) { found = [y, s]; break; }
+        }
+      }
+      if (found) for (let x = 0; x < W; x++) { floor[x] = clamp(Math.round(found[0] + found[1] * (x - W / 2)), 0, H); for (let y = floor[x]; y < H; y++) if (sky[y * W + x]) { sky[y * W + x] = 0; b--; } }
+    }
+    const above = (i) => i < floor[i % W] * W;
     skyShare = b / N;
     if (skyShare > 0.04 && o.sky === 'paper') {
       // gaps between leaves count as sky too; specks inside the sky do not count as land
       const near = blur(Float32Array.from(sky), Math.round(12 * u));
-      for (let i = 0; i < N; i++) { const [r, g, z] = rawK(i), l = lum(r, g, z); if (sky[i] || (near[i] > 0.16 && z > r * 1.02 && z > g * 0.98 && l > 0.5) || near[i] > 0.9) land[i] = 0; }
-      const edge = blur(Float32Array.from(sky), Math.max(2, Math.round(5 * u))); for (let i = 0; i < N; i++) if (land[i] && edge[i] > 0.02) { const j = i * 3; if (raw[j + 2] > raw[j] * 1.12 && raw[j + 2] > raw[j + 1] * 1.03 && raw[j + 2] > 0.3) land[i] = 0; }
+      for (let i = 0; i < N; i++) { const [r, g, z] = rawK(i), l = lum(r, g, z); if (above(i) && (sky[i] || (near[i] > 0.16 && z > r * 1.02 && z > g * 0.98 && l > 0.5) || near[i] > 0.9)) land[i] = 0; }
+      const edge = blur(Float32Array.from(sky), Math.max(2, Math.round(5 * u))); for (let i = 0; i < N; i++) if (land[i] && above(i) && edge[i] > 0.02) { const j = i * 3; if (raw[j + 2] > raw[j] * 1.12 && raw[j + 2] > raw[j + 1] * 1.03 && raw[j + 2] > 0.3) land[i] = 0; }
       const fat = Float32Array.from(land, (v) => 1 - v), e = Math.max(1, Math.round(1.6 * u)); blur(fat, e); for (let i = 0; i < N; i++) if (land[i] && fat[i] > 0.3) { const j = i * 3; if (lum(raw[j], raw[j + 1], raw[j + 2]) > 0.42 || fat[i] > 0.5) land[i] = 0; }
     }
   }
