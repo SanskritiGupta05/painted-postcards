@@ -117,7 +117,7 @@
   const same = (parts) => (parts.every((p) => inkOf(p) === inkOf(parts[0])) ? inkOf(parts[0]) : null), faint = (p, i = it()) => inkOf(p, i) && type() !== 'full' && Month.contrast(rgb(inkOf(p, i)), paper(i)) < 2.5;
   const inkName = (parts) => { const v = same(parts); return parts.some((p) => faint(p)) ? 'Hard to read here' : v === null ? 'Mixed' : (TEXTS.find((t) => t[1] === v) || ['Custom'])[0]; };
   function inkSync() { for (const [id, parts] of [['texts', PARTS], ['oneInk', aim ? [aim] : PARTS]]) { const v = same(parts), k = TEXTS.findIndex((t) => t[1] === v); $(id).querySelectorAll('[type=radio]').forEach((r) => { r.checked = v !== null && +r.value === (k < 0 ? TEXTS.length : k); }); const m = $(id).querySelector('.mine'), c = v && k < 0 ? v : cal.ink; m.style.setProperty('--c', c || '#fff'); m.classList.toggle('set', !!c); } if (aim) $('inkPart').textContent = WORDS[aim]; names(); }
-  function dress() { const [, c] = swatch(it()); for (const e of ['card', 'back', 'front']) $(e).style.setProperty('--paper', c); card.toggleAttribute('data-dark', Month.inkOn(rgb(c)) === '#ffffff'); const m = $('papers').querySelector('.mine'); const mix = coat().tint || cal.tint; m.style.setProperty('--c', mix || '#fff'); m.classList.toggle('set', !!mix); }
+  function dress() { const [, c] = swatch(it()); for (const e of ['card', 'back', 'front']) $(e).style.setProperty('--paper', c); card.toggleAttribute('data-dark', Month.inkOn(rgb(c)) === '#ffffff'); /* the chosen month's tab wears its paper; near-white keeps the grey, or the tab would vanish */ const near = rgb(c).every((v) => v > 0.955); $('list').style.setProperty('--tab', near ? 'var(--grey)' : c); $('list').style.setProperty('--tabInk', Month.inkOn(rgb(c))); const m = $('papers').querySelector('.mine'); const mix = coat().tint || cal.tint; m.style.setProperty('--c', mix || '#fff'); m.classList.toggle('set', !!mix); }
   function ready() { const i = it(); $('save').disabled = !(i.photo && i.plan && i.plan.count) && !(!isCal(i) && (i.msg || i.to.join(''))); $('look').disabled = !(i.photo && i.plan && i.plan.count); $('undo').disabled = !i.past.length; $('redo').disabled = !i.ahead.length; const [w, h] = px(i, $('bleed').checked); $('info').textContent = `${w} × ${h} pixels, ${DPI} dpi`; }
   function size() { const i = it(), [a, b] = sheet(i), c = split(i), tracks = `minmax(0,${PART}fr) minmax(0,${1 - PART}fr)`; card.style.gridTemplateRows = c && stacked(i) ? tracks : ''; card.style.gridTemplateColumns = c && !stacked(i) ? tracks : ''; $('month').hidden = !isCal(i); $('front').classList.toggle('wide', a > b); $('tray').style.setProperty('--ar', a / b); document.body.classList.toggle('tall', !isCal(i) && a < b); }
   function sync() {
@@ -479,8 +479,8 @@
         x.drawImage(art, 0, 0); await Promise.race([others, wait(2500)]);
       } catch (e) { c.classList.remove('photo'); c.style.opacity = ''; if (photo) lay(x); }
       finally { const g = P && P.cv.getContext('webgl2'), l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
-      if (!d.open) return; if (calm) { $('tints').classList.add('on'); return wear(dots[3]); }
-      await wait(100); acts.forEach((m) => { m.playbackRate = 1.45; m.play(); }); await wait(1800); $('tints').classList.add('on'); await wait(450); for (const e of dots.slice(1)) { if (!d.open) return; wear(e); await wait(800); }
+      if (!d.open) return; if (calm) { d.classList.add('grown'); $('tints').classList.add('on'); return wear(dots[3]); }
+      await wait(100); acts.forEach((m) => { m.playbackRate = 1.45; m.play(); }); await Promise.race([Promise.all(acts.map((m) => m.finished)).catch(() => {}), wait(4000)]); d.classList.add('grown'); await wait(500); $('tints').classList.add('on'); await wait(450); for (const e of dots.slice(1)) { if (!d.open) return; wear(e); await wait(800); }
     })();
   }
 })();
