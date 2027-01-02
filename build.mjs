@@ -10,4 +10,5 @@ const save = (f, h) => { fs.writeFileSync(new URL(f, import.meta.url), h); conso
 fs.mkdirSync(new URL('./public/', import.meta.url), { recursive: true });
 const app = join('page.html');
 save('./public/index.html', app);
+fs.copyFileSync(new URL('./src/og.jpg', import.meta.url), new URL('./public/og.jpg', import.meta.url)); // the picture shown when the link is shared
 save('./painted-postcards.html', app);
